@@ -113,6 +113,17 @@ The agent runs on its own timeframe. An M5 EA can therefore use it as an H1 dire
 - **The choice can be a simple rule.** The candidates are linear models and simple rules, and the engine may conclude that a simple rule beats every learned model. That is a valid outcome, learned from the evidence.
 - **The best candidate on a market without edge is noise.** That is why the verdict asks for consistency (t-stat ≥ 2 and two thirds of the years positive), not just a positive total.
 
+## Test program
+
+Two parts, because CI cannot compile MQL5:
+
+| Part | Where | What it checks |
+|---|---|---|
+| Python reference + 13 tests | [`python/asq_learn_ref.py`](../../python/asq_learn_ref.py), [`python/tests/test_asq_learn.py`](../../python/tests/test_asq_learn.py), run by CI on every pull request | The method. Features and labels never use a later bar. A 3,000-bar window gives the full-history features exactly. Ridge from running sums equals a direct solution. No edge is found on three random walks (t < 2). An edge is found on persistent trends. Rewriting every bar from 2018 on changes no choice up to 2018. Rewriting the holdout leaves the test model untouched. The golden values in the MQL5 self-test are the current ones. |
+| MQL5 self-test | [`Scripts/AlgoSphere/ASQ_LearnSelfTest.mq5`](../../mql5/Scripts/AlgoSphere/ASQ_LearnSelfTest.mq5), run once in MetaTrader after compiling | The compiled code. It builds the same synthetic prices as Python with an identical integer generator, then runs the walk-forward and compares the year, the chosen model and the yearly result (relative difference below 1e-6) with the Python golden values. It also checks causality, window parity, label availability, ridge recovery, model save/load and export, EA-side replay (at least 99% of holdout decisions identical), random walks and trends. |
+
+Run the self-test by dragging it onto any chart. It needs no history and places no order; the result is in the Experts tab, one PASS or FAIL line per test. After a change to the engine, update the reference first, run `python asq_learn_ref.py`, and copy the new golden values into the self-test: CI fails until both agree.
+
 ## Verification status
 
 - **Not compiled in MetaEditor yet**, and not run on market data.
@@ -120,4 +131,5 @@ The agent runs on its own timeframe. An M5 EA can therefore use it as an H1 dire
   - on a random walk, no edge (t = -0.6, 10 positive years out of 20), so no look-ahead;
   - with persistent trends, 20 positive years out of 20.
 - **Line-by-line Python transliteration of the MQL5 engine**: the same yearly results as the reference, with the same candidates chosen.
+- **Writing the test program found one leak**, now fixed. A year's evidence included the result of its last two bars, which is realised in the next year, i.e. after the choice it informed.
 - **EA-side replay** of a 3,000-bar window: it reproduces 812 of the 813 holdout decisions of the engine. The difference is on the first bar.

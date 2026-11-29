@@ -9,9 +9,9 @@ Everything here is the free, open-source side of [AlgoSphere Quant](https://www.
 
 | Area | Content | Folder |
 |---|---|---|
-| MetaTrader 5 | 4 Expert Advisors, 3 example EAs, 3 indicators, 2 scripts, 10 include libraries, a learning engine (6 modules), 5 presets | [`mql5/`](mql5) |
+| MetaTrader 5 | 4 Expert Advisors, 3 example EAs, 3 indicators, 3 scripts, 10 include libraries, a learning engine (6 modules), 5 presets | [`mql5/`](mql5) |
 | NinjaTrader 8 | 10 indicators, 5 strategies | [`ninjatrader/`](ninjatrader) |
-| Python | Monte Carlo simulations for trading and risk, 29 tests | [`python/`](python) |
+| Python | Monte Carlo simulations for trading and risk, reference implementation of the ASQ Learn engine, 42 tests | [`python/`](python) |
 | Docs | Risk framework, product pages, Monte Carlo report | [`docs/`](docs) |
 
 ---
@@ -60,6 +60,7 @@ The `mql5/` folder mirrors the terminal's own `MQL5` folder, so every `#include`
 |---|---|---|
 | `ASQ_JournalExport.mq5` | One-click CSV export of the trade history with R:R, win rate, expectancy, streaks, best/worst trade and average duration. | [product page](docs/products/ASQ_JournalExport.md) |
 | `ASQ_LearnLab.mq5` | Learns on the whole terminal history, one calendar year at a time and never with the future, then runs a single final test on the holdout (2026 by default). Prints a yearly out-of-sample table and saves a test model, a live model, the live model as MQL5 code and two CSV reports. | [product page](docs/products/ASQ_Learn.md) |
+| `ASQ_LearnSelfTest.mq5` | Test program of the compiled ASQ Learn engine: runs it on synthetic prices made by the same integer generator as the Python reference and checks the walk-forward year by year against the Python golden values, plus no look-ahead, no edge on random walks, feature parity, model files. Prints PASS/FAIL per test. | [product page](docs/products/ASQ_Learn.md#test-program) |
 
 ### Libraries — `mql5/Include/`
 
@@ -139,9 +140,12 @@ More in [`docs/images/`](docs/images).
 ```bash
 cd python
 pip install -r requirements-dev.txt
-pytest            # 29 tests, incl. option prices checked against Black-Scholes
+pytest            # 42 tests, incl. option prices checked against Black-Scholes and the ASQ Learn engine
 python monte_carlo.py
+python asq_learn_ref.py   # golden values for the MQL5 self-test
 ```
+
+`asq_learn_ref.py` is the reference implementation of the [ASQ Learn](docs/products/ASQ_Learn.md) engine, operation by operation. `tests/test_asq_learn.py` checks the method through it: no future bar in the features or the labels, no edge found on random walks, an edge found on persistent trends, the choice made for a year unchanged when every later bar is rewritten, the holdout never reaching the test model. It also checks that the golden values in `ASQ_LearnSelfTest.mq5` are the current ones.
 
 ```python
 from monte_carlo import simulate_drawdown, risk_of_ruin
@@ -183,7 +187,7 @@ Every pull request runs three jobs ([`.github/workflows/ci.yml`](.github/workflo
 | Job | Checks |
 |---|---|
 | Repository checks | `tools/check_repo.py`: no archives, binaries or oversized files; no tokens, keys or hard-coded chat IDs; UTF-8 sources; MQL5 files in the right folder with the right event handlers; every `#include` resolves; no trade calls inside indicators; copyright and version present; no broken links; every source file listed in this README. |
-| Python tests | `ruff` lint and format, `pytest` (29 tests). |
+| Python tests | `ruff` lint and format, `pytest` (42 tests). |
 | Secret scan | gitleaks on the commits of the pull request. |
 
 Run the same checks locally before pushing:

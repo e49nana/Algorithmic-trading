@@ -6,6 +6,13 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Each product k
 
 ### Added
 - **ASQ Learn**, a walk-forward learning engine for MQL5 (`mql5/Include/AlgoSphere/Learn/`), with the script `ASQ_LearnLab` and the EA `ASQ_LearnTrader`. It replaces in-sample rule mining: every calendar year is traded by a model fitted on the years before it only, and the model and its settings are chosen on their past out-of-sample record. The holdout (2026 by default) is tested once at the end. 96 candidates: 84 ridge models that imitate perfect swing trades in ATR units, and 12 simple rules. Models can be loaded from a file, compiled into an EA (for Market products) or learned inside the EA. See the [product page](docs/products/ASQ_Learn.md).
+- **Test program for ASQ Learn.**
+  - `python/asq_learn_ref.py` is a reference implementation of the engine, operation by operation.
+  - `python/tests/test_asq_learn.py` adds 13 tests: no look-ahead in features and labels, no edge on random walks, an edge on persistent trends, a year's choice unchanged when the future is rewritten, a holdout that never reaches the test model, and golden values kept in sync with the MQL5 self-test.
+  - `mql5/Scripts/AlgoSphere/ASQ_LearnSelfTest.mq5` runs the compiled engine on the same synthetic prices (identical integer generator) and compares it year by year with the Python golden values.
+
+### Fixed
+- ASQ Learn: a year's out-of-sample result, used to choose the model of the next year, included the result of its last two bars, which is realised in the next year. The evidence now stops two bars before the end of the year.
 
 ### Known issues
 - ASQ Learn has not been compiled in MetaEditor yet. Its logic was checked against a Python reference (identical yearly results) and on synthetic data (no edge on a random walk, edge on persistent trends), not on market data.

@@ -151,6 +151,7 @@ private:
    int               BestRuleBefore(const int s);
    void              FillModel(const int c, const int cut, SASQLearnModel &m);
    double            Crit(const double &v[], const int m);
+   int               EvalEnd(const int k) const { return MathMax(m_segS[k], m_segE[k] - 2); }
 
 public:
                      CASQLearnEngine(void);
@@ -165,6 +166,24 @@ public:
    int               BarCount(void) const { return m_n; }
    datetime          FirstTime(void) const { return (m_n > 0) ? m_time[0] : 0; }
    datetime          LastTime(void) const { return (m_n > 0) ? m_time[m_n - 1] : 0; }
+
+   //--- read-only access, used by reports and by ASQ_LearnSelfTest
+   int               Segments(void) const { return m_nseg; }
+   int               SegmentStart(const int k) const { return m_segS[k]; }
+   int               SegmentYear(const int k) const { return ASQL_Year(m_time[m_segS[k]]); }
+   bool              SegmentIsHoldout(const int k) const { return m_segHold[k]; }
+   int               SegmentCandidate(const int k) const { return m_trackCand[k]; }
+   double            SegmentR(const int k) const { return m_track[k].r; }
+   bool              CandidateResult(const int c, const int k, double &r) const
+     {
+      r = m_res[c * m_nseg + k].r;
+      return m_res[c * m_nseg + k].ok;
+     }
+   int               TestCandidate(void) const { return m_testCand; }
+   int               LiveCandidate(void) const { return m_liveCand; }
+   int               HoldoutStart(void) const { return m_hold; }
+   int               DecisionEnd(void) const { return m_end; }
+   int               TrackPosition(const int i) const { return (int)m_trackPos[i]; }
 
    void              PrintReport(const string symbol, const ENUM_TIMEFRAMES tf, string &summary);
    bool              WriteCsv(const string symbol, const ENUM_TIMEFRAMES tf);
@@ -585,8 +604,10 @@ bool CASQLearnEngine::Run(const datetime holdoutStart)
    int last = 0;
    for(int k = 0; k < m_nseg; k++)
      {
+      //--- evidence stops 2 bars before the segment end: its last result is realised on the
+      //--- next segment's first bars, which the choice for that segment must not see
       for(int r = 0; r < ASQ_LEARN_RULES; r++)
-         SimRange(m_segS[k], m_segE[k], 1, r, 1, 0.0, false, 0, m_res[(ASQ_LEARN_LEARNED + r) * m_nseg + k], last);
+         SimRange(m_segS[k], EvalEnd(k), 1, r, 1, 0.0, false, 0, m_res[(ASQ_LEARN_LEARNED + r) * m_nseg + k], last);
       SimRange(m_segS[k], m_segE[k], 2, 0, 1, 0.0, false, 0, m_bh[k], last);
       SimRange(m_segS[k], m_segE[k], 3, 1, 1, 0.0, false, 0, m_max[k], last);
      }
@@ -609,7 +630,7 @@ bool CASQLearnEngine::Run(const datetime holdoutStart)
          continue;
       ScoreRange(s, e);
       for(int c = 0; c < ASQ_LEARN_LEARNED; c++)
-         SimCand(c, s, e, false, m_res[c * m_nseg + k]);
+         SimCand(c, s, EvalEnd(k), false, m_res[c * m_nseg + k]);
       m_rulePick[k] = BestRuleBefore(s);
       const int pick = Choose(false);
       if(pick >= 0)
