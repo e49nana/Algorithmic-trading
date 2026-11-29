@@ -1,0 +1,123 @@
+# ASQ Learn 1.00 — walk-forward learning engine for MetaTrader 5
+
+ASQ Learn learns from the whole history of the terminal and never sees the future. It replaces in-sample rule mining (pick the rule that did best on the past), which memorises the past and fails on what comes next.
+
+| File | Role |
+|---|---|
+| [`Include/AlgoSphere/Learn/ASQ_Learn.mqh`](../../mql5/Include/AlgoSphere/Learn/ASQ_Learn.mqh) | Single include for EAs and scripts |
+| [`Scripts/AlgoSphere/ASQ_LearnLab.mq5`](../../mql5/Scripts/AlgoSphere/ASQ_LearnLab.mq5) | Learns on the whole history, prints the yearly table, saves the models |
+| [`Experts/AlgoSphere/ASQ_LearnTrader.mq5`](../../mql5/Experts/AlgoSphere/ASQ_LearnTrader.mq5) | Trades a model, from a file or by learning inside the EA |
+
+## How it learns
+
+The engine works one calendar year at a time, from the first bar the terminal has:
+
+1. For every year Y, 84 linear models are fitted on everything before Y: 3 teacher scales x 4 ridge strengths x 7 threshold settings.
+2. These 84 models and 12 simple rules (moving-average crosses, breakouts, momentum) all trade year Y. Their out-of-sample results are recorded.
+3. The engine trades year Y with the candidate that has the best out-of-sample record on the years **before** Y. The model and its settings are therefore chosen with past information only.
+4. The holdout (2026 by default) is never used for any of this. It is tested once, at the end, with a model learned until 31.12.2025.
+
+**Teacher.** The models learn to imitate perfect trades measured in ATR(100). A swing leg ends when price comes back K x ATR from its extreme, with K = 3, 6 or 12. A label enters training only once the swing is confirmed, never earlier. A fixed filter in points means different things on gold at $400 and at $4,000; ATR does not.
+
+**Features.** There are 25, all causal and free of price scale:
+
+- 12 rule signals;
+- distances to moving averages;
+- momentum and RSI;
+- position in the range;
+- volatility regime;
+- candle body.
+
+Every window has finite memory, so an EA that reads 3,000 bars computes exactly what the script learned on 25 years.
+
+**Ridge from running sums.** Adding a year of data costs one pass, and solving for a new ridge strength is a 25 x 25 system. This keeps a yearly walk-forward over 25 years cheap enough to run inside an EA.
+
+**R** is the net result in ATR(100) units, which makes 2004 and 2025 comparable. Results in points are also reported, spread deducted.
+
+## Workflow
+
+**Before the first run:** set Tools > Options > Charts > Max bars in chart to Unlimited, then restart the terminal. Otherwise `CopyRates` cuts the history. The script warns when it sees a cut.
+
+**1. Learn.** Run `ASQ_LearnLab` on a chart of the symbol (defaults: H1, all history, holdout from 2026.01.01, current spread). The Experts tab shows one row per year:
+
+- **ENGINE**: out-of-sample result of the engine, and the model it chose that year;
+- **BEST PAST RULE**: the old method done honestly, i.e. the best rule so far, applied to the following year;
+- **BUY&HOLD** and **PERFECT**: reference points (PERFECT uses the future);
+- **TEST** rows: the holdout.
+
+A final verdict says whether the edge is consistent, weak or absent. Files go to `Common\Files\ASQ_Learn\`:
+
+| File | Use |
+|---|---|
+| `<SYM>_<TF>_test.model` | learned until the holdout start, for the holdout backtest |
+| `<SYM>_<TF>_live.model` | learned on everything, for demo and live |
+| `<SYM>_<TF>_live_model.mqh` | the live model as MQL5 code, to compile into a product |
+| `<SYM>_<TF>_years.csv`, `<SYM>_<TF>_candidates.csv` | details per year and per candidate |
+
+**2. Backtest — which one proves what.**
+
+| Backtest | What it proves |
+|---|---|
+| `live` model over the years it learned | Nothing: the model has seen those years. The EA logs a warning. |
+| `test` model on the holdout only | Honest but short. Mainly checks that the EA reproduces the TEST row of the script. |
+| **SELF mode from the earliest date** | The real test. The EA learns by itself, relearns every 3 months and only ever knows the past, with the tester's real spread, swaps and commissions. |
+
+Settings for the SELF backtest:
+
+- `ASQ_LearnTrader`, Source = SELF, learning timeframe H1;
+- dates from the earliest the broker has to today. The tester gives only about one year of history before the start date, so a test started in 2015 cannot learn from 2003;
+- modelling "Open prices only" is enough, because the EA decides once per bar, at the open.
+
+The EA does not trade until it has 3 years to learn and 2 test years to judge its candidates: with history from 2000, trading starts in 2005-2006. If the result is clearly worse than the ENGINE column of the script, real costs are eating the edge.
+
+Do not run the MetaTrader optimiser over the EA inputs on the same period: choosing the relearning interval or the minimum years by their past result is overfitting one level up.
+
+## Integration in an EA
+
+```cpp
+#include <AlgoSphere/Learn/ASQ_Learn.mqh>
+
+CASQLearnAgent g_learn;
+
+int OnInit()
+  {
+   // A. model file saved by ASQ_LearnLab
+   if(!g_learn.InitFromFile(_Symbol, PERIOD_H1, ASQL_ModelFile(_Symbol, PERIOD_H1, "live")))
+      Print(g_learn.Status());
+   // B. Market product: model compiled into the EA (exported <SYM>_<TF>_live_model.mqh)
+   //    SASQLearnModel m; ASQL_Model_EURUSD_H1(m); g_learn.InitFromModel(_Symbol, PERIOD_H1, m);
+   // C. self-learning
+   //    SASQLearnSettings s; ASQL_DefaultSettings(s); s.point = _Point; s.spreadPts = 20;
+   //    g_learn.InitSelfLearning(_Symbol, PERIOD_H1, s, 3, 0);
+   return INIT_SUCCEEDED;
+  }
+
+void OnTick()
+  {
+   g_learn.Update();                      // works once per H1 bar
+   if(!g_learn.Ready())
+      return;
+   const int bias = g_learn.Direction();  // +1, -1 or 0
+   // e.g. take a breakout only in the engine's direction
+  }
+```
+
+The agent runs on its own timeframe. An M5 EA can therefore use it as an H1 direction filter.
+
+**Market products use option B.** A product cannot ship a model file. SELF mode does not trade in the validator, which provides only about one year of history.
+
+## Limits
+
+- **The holdout is used once.** Rerunning the script with other settings after seeing the TEST rows turns the holdout into training data.
+- **Simplified costs.** The script charges a constant spread on every entry, with no swaps or commissions; the SELF backtest uses the real ones.
+- **The choice can be a simple rule.** The candidates are linear models and simple rules, and the engine may conclude that a simple rule beats every learned model. That is a valid outcome, learned from the evidence.
+- **The best candidate on a market without edge is noise.** That is why the verdict asks for consistency (t-stat ≥ 2 and two thirds of the years positive), not just a positive total.
+
+## Verification status
+
+- **Not compiled in MetaEditor yet**, and not run on market data.
+- **Python reference**, 27 years of synthetic H1:
+  - on a random walk, no edge (t = -0.6, 10 positive years out of 20), so no look-ahead;
+  - with persistent trends, 20 positive years out of 20.
+- **Line-by-line Python transliteration of the MQL5 engine**: the same yearly results as the reference, with the same candidates chosen.
+- **EA-side replay** of a 3,000-bar window: it reproduces 812 of the 813 holdout decisions of the engine. The difference is on the first bar.

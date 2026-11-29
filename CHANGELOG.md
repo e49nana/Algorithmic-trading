@@ -2,6 +2,14 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Each product keeps its own version in `#property version`; this file records repository-level changes.
 
+## 2026-11-29 — ASQ Learn 1.00
+
+### Added
+- **ASQ Learn**, a walk-forward learning engine for MQL5 (`mql5/Include/AlgoSphere/Learn/`), with the script `ASQ_LearnLab` and the EA `ASQ_LearnTrader`. It replaces in-sample rule mining: every calendar year is traded by a model fitted on the years before it only, and the model and its settings are chosen on their past out-of-sample record. The holdout (2026 by default) is tested once at the end. 96 candidates: 84 ridge models that imitate perfect swing trades in ATR units, and 12 simple rules. Models can be loaded from a file, compiled into an EA (for Market products) or learned inside the EA. See the [product page](docs/products/ASQ_Learn.md).
+
+### Known issues
+- ASQ Learn has not been compiled in MetaEditor yet. Its logic was checked against a Python reference (identical yearly results) and on synthetic data (no edge on a random walk, edge on persistent trends), not on market data.
+
 ## 2026-11-27 — Repository restructure
 
 ### Changed
