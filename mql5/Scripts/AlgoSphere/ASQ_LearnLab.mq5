@@ -17,7 +17,7 @@
 //|   summary_<TF>.csv       one line per symbol                     |
 //+------------------------------------------------------------------+
 #property copyright   "Copyright 2026, AlgoSphere Quant"
-#property version     "1.01"
+#property version     "1.02"
 #property script_show_inputs
 #property description "ASQ Learn: year-by-year walk-forward on the whole history."
 #property description "Every year is traded by a model learned on the years before it only."
@@ -26,11 +26,11 @@
 
 #include <AlgoSphere/Learn/ASQ_Learn.mqh>
 
-input string                   InpSymbols       = "";                     // Symbols, comma separated (empty = chart symbol)
+input string                   InpSymbols       = "";                     // Symbols, e.g. EURUSD:10,XAUUSD:25 (cost in points; empty = chart)
 input ENUM_TIMEFRAMES          InpTimeframe     = PERIOD_H1;              // Timeframe
 input datetime                 InpHistoryStart  = D'1970.01.01 00:00';    // History start (1970 = everything available)
 input datetime                 InpHoldoutStart  = D'2026.01.01 00:00';    // Final test start (never seen before)
-input int                      InpSpreadPts     = -1;                     // Spread in points (-1 = current spread of each symbol)
+input int                      InpSpreadPts     = -1;                     // Default cost in points (-1 = current spread of each symbol)
 input int                      InpMinTrainYears = 3;                      // Years of history before the first test year
 input int                      InpMinFolds      = 2;                      // Test years before the engine starts trading
 input ENUM_ASQ_LEARN_CRITERION InpCriterion     = ASQ_LEARN_CRIT_TSTAT;   // How a candidate is chosen
@@ -42,12 +42,16 @@ int LoadHistory(const string sym, const ENUM_TIMEFRAMES tf, const datetime from,
   {
    MqlRates tmp[];
    int got = -1;
-   for(int k = 0; k < 20 && !IsStopped(); k++)
+   int prev = -2;
+   //--- up to 60 s: the first request of a long M1/M5 history makes the terminal download it
+   for(int k = 0; k < 120 && !IsStopped(); k++)
      {
       ResetLastError();
       got = CopyRates(sym, tf, from, TimeCurrent(), tmp);
-      if(got > 0 && SeriesInfoInteger(sym, tf, SERIES_SYNCHRONIZED))
+      if(got > 0 && got == prev && SeriesInfoInteger(sym, tf, SERIES_SYNCHRONIZED))
          break;
+      prev = got;
+      Comment(StringFormat("ASQ Learn: loading %s %s history... %d bars", sym, ASQL_TfName(tf), MathMax(got, 0)));
       Sleep(500);
      }
    if(got <= 0)
@@ -71,7 +75,7 @@ int LoadHistory(const string sym, const ENUM_TIMEFRAMES tf, const datetime from,
   }
 
 //--- learns one symbol; false when it could not run (sum.ok stays false)
-bool RunSymbol(const string sym, const ENUM_TIMEFRAMES tf, SASQLearnSummary &sum, datetime &first, string &text)
+bool RunSymbol(const string sym, const ENUM_TIMEFRAMES tf, const double costPts, SASQLearnSummary &sum, datetime &first, string &text)
   {
    ZeroMemory(sum);
    first = 0;
@@ -115,11 +119,13 @@ bool RunSymbol(const string sym, const ENUM_TIMEFRAMES tf, SASQLearnSummary &sum
    SASQLearnSettings s;
    ASQL_DefaultSettings(s);
    s.point         = SymbolInfoDouble(sym, SYMBOL_POINT);
-   s.spreadPts     = (InpSpreadPts >= 0) ? (double)InpSpreadPts : (double)SymbolInfoInteger(sym, SYMBOL_SPREAD);
+   s.spreadPts     = (costPts >= 0.0) ? costPts : (double)SymbolInfoInteger(sym, SYMBOL_SPREAD);
    s.minTrainYears = MathMax(InpMinTrainYears, 1);
    s.minFolds      = MathMax(InpMinFolds, 1);
    s.criterion     = (int)InpCriterion;
    s.useTime       = InpUseTime;
+   PrintFormat("ASQ Learn: %s cost per entry %.0f points (%s)", sym, s.spreadPts,
+               (costPts >= 0.0) ? "set in the inputs" : "current spread");
    if(s.point <= 0.0)
      {
       text = "invalid symbol point";
@@ -184,8 +190,9 @@ void OnStart()
       return;
      }
 
-   //--- symbol list: the chart symbol, or InpSymbols
+   //--- symbol list: the chart symbol, or InpSymbols ("SYM" or "SYM:cost")
    string syms[];
+   double costs[];
    int ns = 0;
    string list = InpSymbols;
    StringTrimLeft(list);
@@ -193,7 +200,9 @@ void OnStart()
    if(StringLen(list) == 0)
      {
       ArrayResize(syms, 1);
+      ArrayResize(costs, 1);
       syms[0] = _Symbol;
+      costs[0] = (double)InpSpreadPts;
       ns = 1;
      }
    else
@@ -207,8 +216,18 @@ void OnStart()
          StringTrimRight(p);
          if(StringLen(p) == 0)
             continue;
+         double c = (double)InpSpreadPts;
+         const int colon = StringFind(p, ":");
+         if(colon > 0)
+           {
+            c = StringToDouble(StringSubstr(p, colon + 1));
+            p = StringSubstr(p, 0, colon);
+            StringTrimRight(p);
+           }
          ArrayResize(syms, ns + 1);
+         ArrayResize(costs, ns + 1);
          syms[ns] = p;
+         costs[ns] = c;
          ns++;
         }
      }
@@ -218,8 +237,8 @@ void OnStart()
       return;
      }
    if(ns > 1 && InpSpreadPts >= 0)
-      Print("ASQ Learn: WARNING - one spread in points for several symbols. Points differ between symbols: "
-            "set the spread to -1 to use the current spread of each one.");
+      Print("ASQ Learn: WARNING - one default cost in points for several symbols. Points differ between symbols: "
+            "give each symbol its own cost (EURUSD:10,XAUUSD:25) or set the default to -1.");
 
    SASQLearnSummary sums[];
    datetime         firsts[];
@@ -232,7 +251,7 @@ void OnStart()
    string lastText = "";
    for(int i = 0; i < ns && !IsStopped(); i++)
      {
-      ran[i] = RunSymbol(syms[i], tf, sums[i], firsts[i], notes[i]);
+      ran[i] = RunSymbol(syms[i], tf, costs[i], sums[i], firsts[i], notes[i]);
       if(ran[i])
          lastText = notes[i];
      }

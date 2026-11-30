@@ -38,7 +38,7 @@ Every window has finite memory, so an EA that reads 3,000 bars computes exactly 
 
 **Before the first run:** set Tools > Options > Charts > Max bars in chart to Unlimited, then restart the terminal. Otherwise `CopyRates` cuts the history. The script warns when it sees a cut.
 
-**1. Learn.** Run `ASQ_LearnLab` on a chart of the symbol (defaults: H1, all history, holdout from 2026.01.01, current spread). To learn several markets in one run, list them in `Symbols` (for example `EURUSD,XAUUSD,GBPUSD,USDJPY`). Each symbol keeps its own spread, report and files, and the run ends with a summary table per symbol (`summary_<TF>.csv`). Symbol names depend on the broker (`XAUUSD`, `GOLD`, `XAUUSD.m`): a name the broker does not have is reported, not guessed. The Experts tab shows one row per year:
+**1. Learn.** Run `ASQ_LearnLab` on a chart of the symbol (defaults: H1, all history, holdout from 2026.01.01, current spread). To learn several markets in one run, list them in `Symbols` (for example `EURUSD:10,XAUUSD:25,GBPUSD:13`, where the number is the all-in cost per entry in points: spread plus commission; without it, the current spread of the symbol is used). Each symbol keeps its own cost, report and files, and the run ends with a summary table per symbol (`summary_<TF>.csv`). Symbol names depend on the broker (`XAUUSD`, `GOLD`, `XAUUSD.m`): a name the broker does not have is reported, not guessed. The Experts tab shows one row per year:
 
 - **ENGINE**: out-of-sample result of the engine, and the model it chose that year;
 - **BEST PAST RULE**: the old method done honestly, i.e. the best rule so far, applied to the following year;
