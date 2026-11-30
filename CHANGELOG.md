@@ -4,6 +4,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Each product k
 
 ## 2026-11-30 — ASQ Learn MT5 package
 
+### Added
+- `ASQ_LearnDemo` 1.00, a demo EA to watch ASQ Learn in the Strategy Tester (visual mode). It trades the engine's decision like `ASQ_LearnTrader` and shows a panel (model, walk-forward evidence, in-sample or out-of-sample data, decision, strength, position, trades, result), the end-of-learning line, one line per relearning in SELF mode, entry arrows and one line per trade. Default: model `test`, so a backtest from 2026.01.01 is out-of-sample. Optional safety stop in ATR.
+
 ### Changed
 - `ASQ_LearnLab` 1.03 and `ASQ_LearnTrader` 1.01 default to M5 (scalping). `ASQ_LearnLab` starts its history on 2001.01.01, because many brokers store M5 bars before 2001 as daily bars.
 
