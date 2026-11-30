@@ -13,12 +13,12 @@
 //|    never below the market floor);                                |
 //|  - no entry from 23:00 to 01:59 server time (rollover);          |
 //|  - hold 12 bars (1 hour), one position per symbol;               |
-//|  - markets: by default only those kept by the walk-forward       |
-//|    (EURUSD, NZDUSD, USDCAD, USDJPY).                             |
+//|  - markets: all 8 by default (InpOnlySelected = false).          |
+//|  - lot: risk % of the balance at the safety stop (default 0.5%). |
 //+------------------------------------------------------------------+
 #property copyright   "Copyright 2026, AlgoSphere Quant"
 #property link        "https://www.mql5.com/en/users/robin2.0"
-#property version     "1.00"
+#property version     "1.01"
 #property description "ASQ Learn v3: M5 system learned on 8 markets (2001-2026), model embedded (ONNX)."
 #property description "Walk-forward 2013-2026, real costs: +297 R for the portfolio, 9 of 14 years positive. No guarantee."
 
@@ -40,12 +40,13 @@ enum ENUM_L3_GMT
   };
 
 input group "Markets"
-input bool        InpOnlySelected  = true;          // Trade only the markets kept by the walk-forward
+input bool        InpOnlySelected  = false;         // Trade only the markets kept by the walk-forward
 input double      InpCostFloorPts  = -1;            // Cost floor in points (-1 = table of the market)
 input double      InpCommissionPts = 7;             // Commission per trade, in points
 input ENUM_L3_GMT InpGmtMode       = L3_GMT_US_DST; // Server time -> GMT
 input group "Trading"
-input double      InpLots          = 0.01;          // Lot size
+input double      InpRiskPct       = 0.5;           // Risk per trade, % of balance at the safety stop (0 = fixed lot)
+input double      InpLots          = 0.01;          // Fixed lot (when risk % = 0)
 input double      InpSafetySlAtr   = 5.0;           // Safety stop (x ATR 100 of M5, 0 = off)
 input ulong       InpMagic         = 20261201;      // Magic number
 input int         InpSlippagePts   = 30;            // Max slippage (points)
@@ -238,11 +239,20 @@ int L3Position(ulong &ticket, datetime &opened)
    return 0;
   }
 
-double L3Lots()
+double L3Lots(const int dir, const double stopDist)
   {
    const double mn = SymbolInfoDouble(_Symbol, SYMBOL_VOLUME_MIN), mx = SymbolInfoDouble(_Symbol, SYMBOL_VOLUME_MAX);
    const double st = SymbolInfoDouble(_Symbol, SYMBOL_VOLUME_STEP);
-   double v = (st > 0.0) ? MathFloor(InpLots / st + 1e-9) * st : InpLots;
+   double v = InpLots;
+   if(InpRiskPct > 0.0 && stopDist > 0.0)
+     {
+      const double px = (dir > 0) ? SymbolInfoDouble(_Symbol, SYMBOL_ASK) : SymbolInfoDouble(_Symbol, SYMBOL_BID);
+      double loss = 0.0;
+      if(OrderCalcProfit(dir > 0 ? ORDER_TYPE_BUY : ORDER_TYPE_SELL, _Symbol, 1.0, px, px - dir * stopDist, loss)
+         && loss < 0.0)
+         v = AccountInfoDouble(ACCOUNT_BALANCE) * InpRiskPct / 100.0 / (-loss);
+     }
+   v = (st > 0.0) ? MathFloor(v / st + 1e-9) * st : v;
    return NormalizeDouble(MathMax(mn, MathMin(mx, v)), 8);
   }
 
@@ -363,16 +373,14 @@ void OnTick()
       return;
      }
    const int dir = (move > 0.0) ? 1 : -1;
-   double sl = 0.0;
-   if(InpSafetySlAtr > 0.0)
-     {
-      const double px = (dir > 0) ? SymbolInfoDouble(_Symbol, SYMBOL_ASK) : SymbolInfoDouble(_Symbol, SYMBOL_BID);
-      const double minD = (double)(SymbolInfoInteger(_Symbol, SYMBOL_TRADE_STOPS_LEVEL) + 5) * _Point;
-      sl = NormalizeDouble(px - dir * MathMax(InpSafetySlAtr * atr, minD), _Digits);
-     }
-   const bool ok = (dir > 0) ? g_trade.Buy(L3Lots(), _Symbol, 0.0, sl, 0.0, "ASQ Learn3")
-                             : g_trade.Sell(L3Lots(), _Symbol, 0.0, sl, 0.0, "ASQ Learn3");
-   g_status = ok ? StringFormat("%s opened, exit after %d bars", dir > 0 ? "LONG" : "SHORT", L3_H)
+   const double px = (dir > 0) ? SymbolInfoDouble(_Symbol, SYMBOL_ASK) : SymbolInfoDouble(_Symbol, SYMBOL_BID);
+   const double minD = (double)(SymbolInfoInteger(_Symbol, SYMBOL_TRADE_STOPS_LEVEL) + 5) * _Point;
+   const double stopDist = MathMax((InpSafetySlAtr > 0.0 ? InpSafetySlAtr : 5.0) * atr, minD);
+   const double sl = (InpSafetySlAtr > 0.0) ? NormalizeDouble(px - dir * stopDist, _Digits) : 0.0;
+   const double lots = L3Lots(dir, stopDist);
+   const bool ok = (dir > 0) ? g_trade.Buy(lots, _Symbol, 0.0, sl, 0.0, "ASQ Learn3")
+                             : g_trade.Sell(lots, _Symbol, 0.0, sl, 0.0, "ASQ Learn3");
+   g_status = ok ? StringFormat("%s %.2f lot opened, exit after %d bars", dir > 0 ? "LONG" : "SHORT", lots, L3_H)
                  : StringFormat("order refused (%u)", g_trade.ResultRetcode());
    L3Show();
   }
