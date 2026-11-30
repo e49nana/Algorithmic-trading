@@ -68,6 +68,51 @@ void ASQL_PerfReset(SASQLearnPerf &p)
    p.wins = 0;
   }
 
+//--- key figures of a run, for multi-symbol summaries (simple structure)
+struct SASQLearnSummary
+  {
+   bool              ok;            // PrintReport() has been called
+   int               years;         // out-of-sample years traded by the engine
+   int               positive;
+   double            sumR;
+   double            tstat;
+   double            ruleSumR;      // best past rule on the same years
+   int               rulePositive;
+   double            ruleT;
+   bool              hasHold;
+   double            holdR;
+   double            holdPts;
+   int               holdTrades;
+   int               posCand;       // candidates positive over all test years
+   int               validCand;
+   int               changes;       // model changes between years
+   int               verdict;       // 0 no data, 1 consistent, 2 weak, 3 no edge
+   int               testCand;
+   int               liveCand;
+  };
+
+string ASQL_VerdictText(const int v)
+  {
+   switch(v)
+     {
+      case 1:  return "Consistent out-of-sample edge. Confirm on the TEST rows and on other symbols.";
+      case 2:  return "Positive but not consistent: treat as weak evidence, not as a method.";
+      case 3:  return "No out-of-sample edge on this symbol / timeframe: do not trade it.";
+     }
+   return "No out-of-sample year: history too short.";
+  }
+
+string ASQL_VerdictShort(const int v)
+  {
+   switch(v)
+     {
+      case 1:  return "CONSISTENT";
+      case 2:  return "WEAK";
+      case 3:  return "NO EDGE";
+     }
+   return "NO DATA";
+  }
+
 int ASQL_Year(const datetime t)
   {
    MqlDateTime d;
@@ -131,6 +176,7 @@ private:
    int               m_folds[];
    int               m_nfolds;
 
+   SASQLearnSummary  m_sum;
    SASQLearnModel    m_test;
    SASQLearnModel    m_live;
    bool              m_hasTest;
@@ -186,6 +232,7 @@ public:
    int               TrackPosition(const int i) const { return (int)m_trackPos[i]; }
 
    void              PrintReport(const string symbol, const ENUM_TIMEFRAMES tf, string &summary);
+   void              GetSummary(SASQLearnSummary &s) const { s = m_sum; }   // filled by PrintReport()
    bool              WriteCsv(const string symbol, const ENUM_TIMEFRAMES tf);
   };
 
@@ -208,6 +255,7 @@ CASQLearnEngine::CASQLearnEngine(void)
    m_err = "";
    ASQL_ModelReset(m_test);
    ASQL_ModelReset(m_live);
+   ZeroMemory(m_sum);
   }
 
 //+------------------------------------------------------------------+
@@ -781,15 +829,33 @@ void CASQLearnEngine::PrintReport(const string symbol, const ENUM_TIMEFRAMES tf,
          hold.wins += m_track[k].wins;
         }
 
-   string verdict;
+   int vcode = 3;
    if(m == 0)
-      verdict = "No out-of-sample year: history too short.";
+      vcode = 0;
    else if(et >= 2.0 && engPos * 3 >= m * 2)
-      verdict = "Consistent out-of-sample edge. Confirm on the TEST rows and on other symbols.";
+      vcode = 1;
    else if(es > 0.0)
-      verdict = "Positive but not consistent: treat as weak evidence, not as a method.";
-   else
-      verdict = "No out-of-sample edge on this symbol / timeframe: do not trade it.";
+      vcode = 2;
+   const string verdict = ASQL_VerdictText(vcode);
+
+   m_sum.ok = true;
+   m_sum.years = m;
+   m_sum.positive = engPos;
+   m_sum.sumR = es;
+   m_sum.tstat = et;
+   m_sum.ruleSumR = rs;
+   m_sum.rulePositive = rulPos;
+   m_sum.ruleT = rt;
+   m_sum.hasHold = hold.ok;
+   m_sum.holdR = hold.r;
+   m_sum.holdPts = hold.pts;
+   m_sum.holdTrades = hold.trades;
+   m_sum.posCand = posC;
+   m_sum.validCand = valC;
+   m_sum.changes = changes;
+   m_sum.verdict = vcode;
+   m_sum.testCand = m_hasTest ? m_testCand : -1;
+   m_sum.liveCand = m_hasLive ? m_liveCand : -1;
 
    summary = StringFormat(
                 "ASQ Learn %s | %s %s\n"

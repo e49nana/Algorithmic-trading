@@ -59,7 +59,7 @@ The `mql5/` folder mirrors the terminal's own `MQL5` folder, so every `#include`
 | Program | What it does | Docs |
 |---|---|---|
 | `ASQ_JournalExport.mq5` | One-click CSV export of the trade history with R:R, win rate, expectancy, streaks, best/worst trade and average duration. | [product page](docs/products/ASQ_JournalExport.md) |
-| `ASQ_LearnLab.mq5` | Learns on the whole terminal history, one calendar year at a time and never with the future, then runs a single final test on the holdout (2026 by default). Prints a yearly out-of-sample table and saves a test model, a live model, the live model as MQL5 code and two CSV reports. | [product page](docs/products/ASQ_Learn.md) |
+| `ASQ_LearnLab.mq5` | Learns on the whole terminal history, one calendar year at a time and never with the future, then runs a single final test on the holdout (2026 by default). Takes the chart symbol or a list (`EURUSD,XAUUSD,...`) and ends with a summary table per symbol. Prints a yearly out-of-sample table and saves a test model, a live model, the live model as MQL5 code and CSV reports. | [product page](docs/products/ASQ_Learn.md) |
 | `ASQ_LearnSelfTest.mq5` | Test program of the compiled ASQ Learn engine: runs it on synthetic prices made by the same integer generator as the Python reference and checks the walk-forward year by year against the Python golden values, plus no look-ahead, no edge on random walks, feature parity, model files. Prints PASS/FAIL per test. | [product page](docs/products/ASQ_Learn.md#test-program) |
 
 ### Libraries — `mql5/Include/`

@@ -38,7 +38,7 @@ Every window has finite memory, so an EA that reads 3,000 bars computes exactly 
 
 **Before the first run:** set Tools > Options > Charts > Max bars in chart to Unlimited, then restart the terminal. Otherwise `CopyRates` cuts the history. The script warns when it sees a cut.
 
-**1. Learn.** Run `ASQ_LearnLab` on a chart of the symbol (defaults: H1, all history, holdout from 2026.01.01, current spread). The Experts tab shows one row per year:
+**1. Learn.** Run `ASQ_LearnLab` on a chart of the symbol (defaults: H1, all history, holdout from 2026.01.01, current spread). To learn several markets in one run, list them in `Symbols` (for example `EURUSD,XAUUSD,GBPUSD,USDJPY`). Each symbol keeps its own spread, report and files, and the run ends with a summary table per symbol (`summary_<TF>.csv`). Symbol names depend on the broker (`XAUUSD`, `GOLD`, `XAUUSD.m`): a name the broker does not have is reported, not guessed. The Experts tab shows one row per year:
 
 - **ENGINE**: out-of-sample result of the engine, and the model it chose that year;
 - **BEST PAST RULE**: the old method done honestly, i.e. the best rule so far, applied to the following year;
@@ -53,6 +53,7 @@ A final verdict says whether the edge is consistent, weak or absent. Files go to
 | `<SYM>_<TF>_live.model` | learned on everything, for demo and live |
 | `<SYM>_<TF>_live_model.mqh` | the live model as MQL5 code, to compile into a product |
 | `<SYM>_<TF>_years.csv`, `<SYM>_<TF>_candidates.csv` | details per year and per candidate |
+| `summary_<TF>.csv` | one line per symbol when several symbols are learned in one run |
 
 **2. Backtest — which one proves what.**
 

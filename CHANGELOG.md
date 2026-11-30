@@ -6,6 +6,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Each product k
 
 ### Added
 - **ASQ Learn**, a walk-forward learning engine for MQL5 (`mql5/Include/AlgoSphere/Learn/`), with the script `ASQ_LearnLab` and the EA `ASQ_LearnTrader`. It replaces in-sample rule mining: every calendar year is traded by a model fitted on the years before it only, and the model and its settings are chosen on their past out-of-sample record. The holdout (2026 by default) is tested once at the end. 96 candidates: 84 ridge models that imitate perfect swing trades in ATR units, and 12 simple rules. Models can be loaded from a file, compiled into an EA (for Market products) or learned inside the EA. See the [product page](docs/products/ASQ_Learn.md).
+- **`ASQ_LearnLab` 1.01** learns a list of symbols in one run (`InpSymbols`, e.g. `EURUSD,XAUUSD,GBPUSD`). Each symbol uses its own spread and gets its own report, models and CSV files. The run ends with a summary table and `summary_<TF>.csv`: out-of-sample years, engine and best-past-rule results, holdout and verdict.
 - **Test program for ASQ Learn.**
   - `python/asq_learn_ref.py` is a reference implementation of the engine, operation by operation.
   - `python/tests/test_asq_learn.py` adds 13 tests: no look-ahead in features and labels, no edge on random walks, an edge on persistent trends, a year's choice unchanged when the future is rewritten, a holdout that never reaches the test model, and golden values kept in sync with the MQL5 self-test.
