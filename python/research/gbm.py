@@ -25,20 +25,40 @@ import rlib
 from numba import njit
 
 EXPORT = os.environ.get("ASQ_EXPORT", "/mnt/user-data/uploads/Common/Files/ASQ_Learn/export")
-COST_PTS = {"XAUUSD": 25, "XAGUSD": 30, "EURUSD": 10, "GBPUSD": 13, "USDJPY": 12, "USDCHF": 13,
-            "USDCAD": 15, "NZDUSD": 15, "AUDUSD": 11}
+COST_PTS = {
+    "XAUUSD": 25,
+    "XAGUSD": 30,
+    "EURUSD": 10,
+    "GBPUSD": 13,
+    "USDJPY": 12,
+    "USDCHF": 13,
+    "USDCAD": 15,
+    "NZDUSD": 15,
+    "AUDUSD": 11,
+}
 FIRST_TEST_YEAR = 2005
-STEP = 5          # training subsample: every 5th bar
+STEP = 5  # training subsample: every 5th bar
 WARM = 1500
-PARAMS = dict(objective="regression", learning_rate=0.05, n_estimators=200, num_leaves=31,
-              min_child_samples=5000, subsample=0.7, subsample_freq=1, colsample_bytree=0.8,
-              reg_lambda=10.0, max_bin=63, n_jobs=2, verbose=-1)
+PARAMS = dict(
+    objective="regression",
+    learning_rate=0.05,
+    n_estimators=200,
+    num_leaves=31,
+    min_child_samples=5000,
+    subsample=0.7,
+    subsample_freq=1,
+    colsample_bytree=0.8,
+    reg_lambda=10.0,
+    max_bin=63,
+    n_jobs=2,
+    verbose=-1,
+)
 
 
 def roll_mean(x, p):
     cs = np.cumsum(np.r_[0.0, x])
     out = np.full(len(x), np.nan)
-    out[p - 1:] = (cs[p:] - cs[:-p]) / p
+    out[p - 1 :] = (cs[p:] - cs[:-p]) / p
     return out
 
 
@@ -78,7 +98,7 @@ def _build(sym, H):
     hr = (g % 86400) / 3600.0
     ex.append(np.sin(2 * np.pi * hr / 24))
     ex.append(np.cos(2 * np.pi * hr / 24))
-    ex.append(((g // 86400 + 4) % 7).astype(np.float64))      # 0 = Sunday
+    ex.append(((g // 86400 + 4) % 7).astype(np.float64))  # 0 = Sunday
     ex.append(np.clip(spread / atr, 0, 3))
     rngb = np.where(h - lw > 0, h - lw, np.nan)
     ex.append(np.nan_to_num((h - np.maximum(o, c)) / rngb))
@@ -86,16 +106,27 @@ def _build(sym, H):
     X = np.column_stack([X25[:, :23]] + ex).astype(np.float32)
     # label: move from the next open over H bars, in ATR units
     y = np.full(n, np.nan)
-    y[: n - H - 1] = (o[1 + H:] - o[1:n - H]) / atr[: n - H - 1]
+    y[: n - H - 1] = (o[1 + H :] - o[1 : n - H]) / atr[: n - H - 1]
     y = np.clip(y, -30, 30)
     # a window that crosses a market close (gap > 2x its normal length) is not traded or learned
     span = np.full(n, np.inf)
-    span[: n - H - 1] = t[1 + H:] - t[1:n - H]
+    span[: n - H - 1] = t[1 + H :] - t[1 : n - H]
     ok = (np.arange(n) >= WARM) & (atr > 0) & np.isfinite(X).all(1) & (span <= 2 * H * 300)
     years = pd.to_datetime(t, unit="s").year.to_numpy()
-    end_label = np.r_[t[1 + H:], np.full(H + 1, t[-1])]    # time the label is known
-    return dict(sym=sym, t=t, o=o, atr=atr, X=X, y=y, ok=ok, years=years, end_label=end_label,
-                cost=COST_PTS[sym] * point, point=point)
+    end_label = np.r_[t[1 + H :], np.full(H + 1, t[-1])]  # time the label is known
+    return dict(
+        sym=sym,
+        t=t,
+        o=o,
+        atr=atr,
+        X=X,
+        y=y,
+        ok=ok,
+        years=years,
+        end_label=end_label,
+        cost=COST_PTS[sym] * point,
+        point=point,
+    )
 
 
 @njit(cache=True)
@@ -127,8 +158,10 @@ def walk_forward(H, syms):
     first test year). Each year is predicted by a model trained on labels that ended before it."""
     t0 = time.time()
     data = [build(s, H) for s in syms]
-    print(f"H={H} bars, markets {syms}, features {data[0]['X'].shape[1]}, built in {time.time() - t0:.0f}s",
-          flush=True)
+    print(
+        f"H={H} bars, markets {syms}, features {data[0]['X'].shape[1]}, built in {time.time() - t0:.0f}s",
+        flush=True,
+    )
     preds = [np.full(len(d["o"]), np.nan, np.float32) for d in data]
     last = max(int(d["years"].max()) for d in data)
     for Y in range(FIRST_TEST_YEAR, last + 1):
@@ -140,7 +173,7 @@ def walk_forward(H, syms):
             Xs.append(d["X"][idx])
             ys.append(d["y"][idx])
         model = lgb.LGBMRegressor(**PARAMS).fit(np.concatenate(Xs), np.concatenate(ys))
-        for d, p in zip(data, preds):
+        for d, p in zip(data, preds, strict=True):
             sel = np.nonzero(d["years"] == Y)[0]
             if len(sel):
                 p[sel] = model.predict(d["X"][sel])
@@ -158,7 +191,7 @@ def calibrated(data, preds, H):
     for Y in years:
         b = num / den if den > 0 else np.nan
         slopes[Y] = b
-        for d, p, q in zip(data, preds, out):
+        for d, p, q in zip(data, preds, out, strict=True):
             sel = (d["years"] == Y) & np.isfinite(p)
             if np.isfinite(b):
                 q[sel] = b * p[sel]
@@ -170,7 +203,7 @@ def calibrated(data, preds, H):
 
 def evaluate(data, preds, H, label):
     rows = []
-    for d, p in zip(data, preds):
+    for d, p in zip(data, preds, strict=True):
         for Y in np.unique(d["years"]):
             sel = np.nonzero((d["years"] == Y) & np.isfinite(p))[0]
             if len(sel) == 0:
@@ -181,10 +214,16 @@ def evaluate(data, preds, H, label):
     df = pd.DataFrame(rows, columns=["year", "sym", "R", "gross_R", "trades", "wins"])
     py = df.groupby("year").R.sum()
     tt = py.mean() / py.std(ddof=1) * np.sqrt(len(py)) if len(py) > 1 else 0.0
-    print(f"[{label}] portfolio {py.sum():+.0f} R, gross {df.gross_R.sum():+.0f} R, trades {df.trades.sum():,}, "
-          f"positive years {(py > 0).sum()}/{len(py)}, t {tt:+.2f}")
+    print(
+        f"[{label}] portfolio {py.sum():+.0f} R, gross {df.gross_R.sum():+.0f} R, "
+        f"trades {df.trades.sum():,}, "
+        f"positive years {(py > 0).sum()}/{len(py)}, t {tt:+.2f}"
+    )
     for sym, g in df.groupby("sym", sort=False):
-        print(f"    {sym}: {g.R.sum():+7.0f} R, {g.trades.sum():6d} trades, positive years {(g.R > 0).sum()}/{len(g)}")
+        print(
+            f"    {sym}: {g.R.sum():+7.0f} R, {g.trades.sum():6d} trades, "
+            f"positive years {(g.R > 0).sum()}/{len(g)}"
+        )
     return df
 
 
@@ -193,7 +232,7 @@ def main():
     syms = sys.argv[2:] or ["XAUUSD", "EURUSD", "GBPUSD", "USDJPY", "USDCHF"]
     data, preds = walk_forward(H, syms)
     tag = f"H{H}_{len(syms)}m"
-    np.savez_compressed(f"gbm_pred_{tag}.npz", **{d["sym"]: p for d, p in zip(data, preds)})
+    np.savez_compressed(f"gbm_pred_{tag}.npz", **{d["sym"]: p for d, p in zip(data, preds, strict=True)})
     raw = evaluate(data, preds, H, f"{tag} raw, break-even rule")
     cal, slopes = calibrated(data, preds, H)
     print("    calibration slopes:", {k: round(v, 3) for k, v in slopes.items() if np.isfinite(v)})
