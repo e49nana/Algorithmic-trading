@@ -12,6 +12,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Each product k
   - `python/tests/test_asq_learn.py` adds 13 tests: no look-ahead in features and labels, no edge on random walks, an edge on persistent trends, a year's choice unchanged when the future is rewritten, a holdout that never reaches the test model, and golden values kept in sync with the MQL5 self-test.
   - `mql5/Scripts/AlgoSphere/ASQ_LearnSelfTest.mq5` runs the compiled engine on the same synthetic prices (identical integer generator) and compares it year by year with the Python golden values.
 
+- `ASQ_ExportRates.mq5`, which exports bars for research, and `python/research/`, the research version of the engine on real bars. Results: [ASQ Learn on M5, three scalping tracks](docs/research/ASQ_Learn_M5_scalping_2026-11-30.md).
+  - On M5 after costs, from 2001, no consistent out-of-sample edge, whether with engine v1, engine v2 with trading windows, or a learned filter on the US-Open breakout.
+  - The US-Open breakout on gold had no gross edge from 2004 to 2021 on these data; its results come from 2022-2025.
+
 ### Fixed
 - ASQ Learn: a year's out-of-sample result, used to choose the model of the next year, included the result of its last two bars, which is realised in the next year. The evidence now stops two bars before the end of the year.
 

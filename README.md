@@ -9,7 +9,7 @@ Everything here is the free, open-source side of [AlgoSphere Quant](https://www.
 
 | Area | Content | Folder |
 |---|---|---|
-| MetaTrader 5 | 4 Expert Advisors, 3 example EAs, 3 indicators, 3 scripts, 10 include libraries, a learning engine (6 modules), 5 presets | [`mql5/`](mql5) |
+| MetaTrader 5 | 4 Expert Advisors, 3 example EAs, 3 indicators, 4 scripts, 10 include libraries, a learning engine (6 modules), 5 presets | [`mql5/`](mql5) |
 | NinjaTrader 8 | 10 indicators, 5 strategies | [`ninjatrader/`](ninjatrader) |
 | Python | Monte Carlo simulations for trading and risk, reference implementation of the ASQ Learn engine, 42 tests | [`python/`](python) |
 | Docs | Risk framework, product pages, Monte Carlo report | [`docs/`](docs) |
@@ -60,6 +60,7 @@ The `mql5/` folder mirrors the terminal's own `MQL5` folder, so every `#include`
 |---|---|---|
 | `ASQ_JournalExport.mq5` | One-click CSV export of the trade history with R:R, win rate, expectancy, streaks, best/worst trade and average duration. | [product page](docs/products/ASQ_JournalExport.md) |
 | `ASQ_LearnLab.mq5` | Learns on the whole terminal history, one calendar year at a time and never with the future, then runs a single final test on the holdout (2026 by default). Takes the chart symbol or a list (`EURUSD,XAUUSD,...`) and ends with a summary table per symbol. Prints a yearly out-of-sample table and saves a test model, a live model, the live model as MQL5 code and CSV reports. | [product page](docs/products/ASQ_Learn.md) |
+| `ASQ_ExportRates.mq5` | Exports the closed bars of a list of symbols to binary files in `Common\Files\ASQ_Learn\export`, for research outside MetaTrader (`python/research/`). | [research](docs/research/ASQ_Learn_M5_scalping_2026-11-30.md) |
 | `ASQ_LearnSelfTest.mq5` | Test program of the compiled ASQ Learn engine: runs it on synthetic prices made by the same integer generator as the Python reference and checks the walk-forward year by year against the Python golden values, plus no look-ahead, no edge on random walks, feature parity, model files. Prints PASS/FAIL per test. | [product page](docs/products/ASQ_Learn.md#test-program) |
 
 ### Libraries — `mql5/Include/`
@@ -146,6 +147,8 @@ python asq_learn_ref.py   # golden values for the MQL5 self-test
 ```
 
 `asq_learn_ref.py` is the reference implementation of the [ASQ Learn](docs/products/ASQ_Learn.md) engine, operation by operation. `tests/test_asq_learn.py` checks the method through it: no future bar in the features or the labels, no edge found on random walks, an edge found on persistent trends, the choice made for a year unchanged when every later bar is rewritten, the holdout never reaching the test model. It also checks that the golden values in `ASQ_LearnSelfTest.mq5` are the current ones.
+
+`research/` holds the research version of the engine (numba) used on real bars exported by `ASQ_ExportRates.mq5`: the three M5 scalping tracks of 30.11.2026 and their results are in [docs/research](docs/research/ASQ_Learn_M5_scalping_2026-11-30.md). It needs `numba` on top of the requirements and is not run by CI.
 
 ```python
 from monte_carlo import simulate_drawdown, risk_of_ruin
