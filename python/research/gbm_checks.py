@@ -1,5 +1,7 @@
 """Checks on the saved out-of-sample predictions of gbm.py: costs, one-bar latency, shuffled predictions."""
 
+import sys
+
 import gbm
 import numpy as np
 import pandas as pd
@@ -24,9 +26,9 @@ def trade2(pred, ok, o, atr, cost_rule, cost_pay, H, s, e, delay):
 
 
 H = 12
-syms = ["XAUUSD", "EURUSD", "GBPUSD", "USDJPY", "USDCHF"]
+syms = sys.argv[1:] or ["XAUUSD", "EURUSD", "GBPUSD", "USDJPY", "USDCHF"]
 data = [gbm.build(s, H) for s in syms]
-P = np.load("gbm_pred_H12_5m.npz")
+P = np.load(f"gbm_pred_H{H}_{len(syms)}m.npz")
 preds = [P[s] for s in syms]
 cal, _ = gbm.calibrated(data, preds, H)
 
@@ -105,3 +107,7 @@ cl = np.cumsum(run(1, delay=2)[1].values)
 print("CUM base", [int(x) for x in c1])
 print("CUM x1.5", [int(x) for x in c15])
 print("CUM late", [int(x) for x in cl])
+
+dfb, pyb, _ = run(1)
+print("BY MARKET-YEAR (base):")
+print(dfb.pivot_table(index="sym", columns="year", values="R", aggfunc="sum").round(0).to_string())

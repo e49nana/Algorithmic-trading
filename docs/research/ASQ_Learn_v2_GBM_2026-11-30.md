@@ -1,5 +1,7 @@
 # ASQ Learn v2: pooled gradient boosting on M5 (research, 30 Nov 2026)
 
+> **Correction (same day, 8 markets).** The fixed cost per entry used below hid two problems. With the recorded spread of each bar plus 7 points of commission, most of the result disappears: see "8 markets and realistic costs" at the end. The tables in between are kept as they were first reported.
+
 ## Design, fixed before the first run
 - **Markets:** XAUUSD, EURUSD, GBPUSD, USDJPY, USDCHF (5 of the 8 Prime markets; USDCAD, NZDUSD and XAGUSD are still to export). MetaQuotes-Demo M5 from 2001 (gold from 2004).
 - **Features (43, causal, scale-free):** the 23 non-time ASQ Learn features, returns over 1/3/12/48/288/1440 bars in ATR, two volatility ratios, position in the daily and weekly range and distance to their high and low, GMT hour (sin/cos), weekday, spread / ATR, candle wicks.
@@ -43,3 +45,20 @@ The model predicts: the correlation between prediction and realised move is abou
 ## Next
 1. Add USDCAD, NZDUSD and XAGUSD and rerun the same design (no change).
 2. Port to MQL5: the 43 features and the model as ONNX in the EA, then a real-tick backtest at the user's broker.
+
+## 8 markets and realistic costs (added after the 5-market report)
+
+USDCAD, NZDUSD and XAGUSD were added (costs 15, 15, 30 points, fixed before the run); the design is unchanged.
+
+| Same model, H = 12, calibrated | Portfolio | Trades | Positive years | t |
+|---|---|---|---|---|
+| Fixed cost per market (as above) | +6798 R | 98,684 | 17/21 | +6.13 |
+| Cost = max(fixed cost, recorded spread of the bar + 7 points), in the rule and in the result | **+1842 R** | 44,022 | 17/21 | +1.99 |
+| Same, 2013-2026 only (spreads recorded for every market) | **+666 R** | | 10/14 | |
+
+Where the fixed-cost result came from (`gbm_hours.py`):
+- **Server midnight:** trades opened at server hour 0 make +3616 R with the fixed cost, but the median recorded spread at that hour is 36 points (rollover). With the bar's spread they lose 1601 R. The model learned the rollover spike of the bid price, which cannot be traded.
+- **Early years:** recorded spreads were 20 to 50 points on EURUSD and USDCAD until about 2010, far above the fixed cost. NZDUSD has no spread recorded (0) before 2009 except 2006; its +1922 R of 2006-2009 rests on that gap.
+- **Gold:** -884 R from 2013 to 2026 with realistic costs, -1282 R in 2024-2026 alone.
+
+**Conclusion.** With realistic costs there is no robust edge in this design. What remains from 2013 to 2026 (+666 R over 14 years, mostly USDJPY and EURUSD) is small and comes after several variants were tried. The table costs of `gbm.py` must not be used again without the bar spread; any next design should learn and trade with the cost of each bar and keep out of the rollover hours from the start.
