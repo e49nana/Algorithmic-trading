@@ -1,0 +1,79 @@
+# ASQ Learn v2: pooled gradient boosting on M5 (research, 30 Nov 2026)
+
+> **Correction (same day, 8 markets).** The fixed cost per entry used below hid two problems. With the recorded spread of each bar plus 7 points of commission, most of the result disappears: see "8 markets and realistic costs" at the end. The tables in between are kept as they were first reported.
+
+## Design, fixed before the first run
+- **Markets:** XAUUSD, EURUSD, GBPUSD, USDJPY, USDCHF (5 of the 8 Prime markets; USDCAD, NZDUSD and XAGUSD are still to export). MetaQuotes-Demo M5 from 2001 (gold from 2004).
+- **Features (43, causal, scale-free):** the 23 non-time ASQ Learn features, returns over 1/3/12/48/288/1440 bars in ATR, two volatility ratios, position in the daily and weekly range and distance to their high and low, GMT hour (sin/cos), weekday, spread / ATR, candle wicks.
+- **Target:** move from the next open over H bars, in ATR(100).
+- **Model:** one LightGBM regression pooled over all markets, fixed settings (200 trees, 31 leaves, at least 5000 samples per leaf, L2 10), every 5th bar.
+- **Walk-forward:** each year from 2005 is predicted by a model trained only on labels that ended before 1 January of that year.
+- **Trade rule:** enter at the next open when |prediction| x ATR > all-in cost, hold H bars, one position per market, no trade across a market close. Costs per entry: EURUSD 10, GBPUSD 13, USDJPY 12, USDCHF 13, XAUUSD 25 points.
+- **Added after the first run:** calibration. The prediction is multiplied by the slope of realised moves on predictions over the previous years' out-of-sample predictions only (pooled). The first run showed the raw predictions are about 1.3 to 2 times too large; the break-even rule then trades where the expected net is negative.
+
+## Results (out-of-sample years, costs deducted, R = ATR(100))
+
+| Variant | Portfolio | Trades | Positive years | t |
+|---|---|---|---|---|
+| H = 12 bars (1 h), raw | +1361 R | 187,299 | 13/22 | +0.81 |
+| H = 48 bars (4 h), raw | -8744 R | 133,367 | 10/22 | -2.46 |
+| H = 48, calibrated | +1707 R | 91,105 | 12/21 | +0.73 |
+| **H = 12, calibrated** | **+5679 R** | **107,439** | **16/21** | **+3.36** |
+
+H = 12 calibrated, by market: EURUSD +3121 R (20 of 21 years positive), GBPUSD +2022 R (15/21), USDCHF +753 R (11/21), USDJPY +449 R (12/21), XAUUSD -668 R (11/21).
+
+Yearly portfolio R: 2006 +138, 2007 +120, 2008 -73, 2009 +1097, 2010 +1066, 2011 -55, 2012 +573, 2013 +168, 2014 +206, 2015 +337, 2016 +47, 2017 +385, 2018 -71, 2019 -325, 2020 +360, 2021 -19, 2022 +14, 2023 +642, 2024 +408, 2025 +623, 2026 +39.
+
+## Checks (python/research/gbm_checks.py)
+
+| Check | Portfolio | t |
+|---|---|---|
+| Costs x1.5, known to the rule | +1194 R | +1.21 |
+| Costs x2, known to the rule | +539 R | +0.80 |
+| Costs x1.5 paid, rule still at x1 | -3873 R | -2.47 |
+| Entry one bar late | +1962 R | +1.32 |
+| Predictions shuffled inside each market-year | -0.195 R per trade (the cost) | |
+
+The model predicts: the correlation between prediction and realised move is about +0.04 in every market and every year, and the gross result is positive every year. **The net result depends on the cost.** The edge is about +0.05 R per trade after costs, against a cost of about 0.2 R per trade. One extra bar of delay removes two thirds of it.
+
+## Limits
+- Calibration was added after seeing the first run, and 4 variants were run: the t of the best variant is optimistic.
+- The 2026 holdout had already been seen on these markets.
+- One broker's demo data. The costs are assumptions; a real-tick backtest at the user's broker is the deciding test.
+- Gold loses at 25 points per entry.
+
+## Next
+1. Add USDCAD, NZDUSD and XAGUSD and rerun the same design (no change).
+2. Port to MQL5: the 43 features and the model as ONNX in the EA, then a real-tick backtest at the user's broker.
+
+## 8 markets and realistic costs (added after the 5-market report)
+
+USDCAD, NZDUSD and XAGUSD were added (costs 15, 15, 30 points, fixed before the run); the design is unchanged.
+
+| Same model, H = 12, calibrated | Portfolio | Trades | Positive years | t |
+|---|---|---|---|---|
+| Fixed cost per market (as above) | +6798 R | 98,684 | 17/21 | +6.13 |
+| Cost = max(fixed cost, recorded spread of the bar + 7 points), in the rule and in the result | **+1842 R** | 44,022 | 17/21 | +1.99 |
+| Same, 2013-2026 only (spreads recorded for every market) | **+666 R** | | 10/14 | |
+
+Where the fixed-cost result came from (`gbm_hours.py`):
+- **Server midnight:** trades opened at server hour 0 make +3616 R with the fixed cost, but the median recorded spread at that hour is 36 points (rollover). With the bar's spread they lose 1601 R. The model learned the rollover spike of the bid price, which cannot be traded.
+- **Early years:** recorded spreads were 20 to 50 points on EURUSD and USDCAD until about 2010, far above the fixed cost. NZDUSD has no spread recorded (0) before 2009 except 2006; its +1922 R of 2006-2009 rests on that gap.
+- **Gold:** -884 R from 2013 to 2026 with realistic costs, -1282 R in 2024-2026 alone.
+
+**Conclusion.** With realistic costs there is no robust edge in this design. What remains from 2013 to 2026 (+666 R over 14 years, mostly USDJPY and EURUSD) is small and comes after several variants were tried. The table costs of `gbm.py` must not be used again without the bar spread; any next design should learn and trade with the cost of each bar and keep out of the rollover hours from the start.
+
+## v3: costs and rollover built in from the start (`gbm3.py`)
+
+Rules fixed before the run (also in the script docstring): cost = max(table cost, larger spread of the entry and exit bars + 7 points), decision on the spread of the last closed bar; no entry and no learning from 23:00 to 01:59 server time; same model, walk-forward and past-only calibration; horizons 1, 2 and 4 hours; each year the horizon and the markets are chosen from the previous out-of-sample years only (a market trades if its own past result is above zero). Main judgement 2013-2026.
+
+| | Full period | 2013-2026 |
+|---|---|---|
+| H = 1 h, all markets | +845 R, 10/21 years, t +0.94 | +204 R, 6/14 years, t +0.29 |
+| H = 2 h, all markets | +666 R, 9/21, t +0.39 | -988 R, 4/14, t -0.75 |
+| H = 4 h, all markets | -3208 R, 9/21, t -1.31 | -4692 R, 4/14, t -2.75 |
+| **Walk-forward choice of horizon and markets** | +1801 R, 14/21, t +1.65 | **+297 R, 9/14, t +0.43** |
+
+The walk-forward system keeps EURUSD and NZDUSD, adds USDJPY and USDCAD in some years, and drops the metals. Its gains come from 2006-2010 (when NZDUSD has no spread recorded); from 2013 the curve is flat (11,117 trades, 49.5 % winners).
+
+**Conclusion of v2 and v3:** the model has some predictive power, but on M5 it is smaller than the real cost of a retail account. With costs and the rollover handled from the start, there is no edge to sell.

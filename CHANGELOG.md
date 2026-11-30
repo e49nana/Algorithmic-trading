@@ -2,6 +2,37 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Each product keeps its own version in `#property version`; this file records repository-level changes.
 
+## 2026-11-30 — ASQ Learn MT5 package
+
+### Added
+- `ASQ_LearnDemo` 1.01, a demo EA to watch ASQ Learn in the Strategy Tester (visual mode). It trades the engine's decision like `ASQ_LearnTrader` and shows a panel (model, walk-forward evidence, in-sample or out-of-sample data, decision, strength, position, trades, result), the end-of-learning line, one line per relearning in SELF mode, entry arrows and one line per trade. Default: model `live`, learned on the whole history, so a backtest of the past is in-sample (the panel says so in red); model `test` makes 2026 out-of-sample. Optional safety stop in ATR.
+
+### Changed
+- `ASQ_LearnLab` 1.03 and `ASQ_LearnTrader` 1.01 default to M5 (scalping). `ASQ_LearnLab` starts its history on 2001.01.01, because many brokers store M5 bars before 2001 as daily bars.
+
+### Removed from known issues
+- ASQ Learn compiles in MetaEditor with 0 errors and 0 warnings, and `ASQ_LearnSelfTest` passes on the compiled engine.
+
+## 2026-11-29 — ASQ Learn 1.00
+
+### Added
+- **ASQ Learn**, a walk-forward learning engine for MQL5 (`mql5/Include/AlgoSphere/Learn/`), with the script `ASQ_LearnLab` and the EA `ASQ_LearnTrader`. It replaces in-sample rule mining: every calendar year is traded by a model fitted on the years before it only, and the model and its settings are chosen on their past out-of-sample record. The holdout (2026 by default) is tested once at the end. 96 candidates: 84 ridge models that imitate perfect swing trades in ATR units, and 12 simple rules. Models can be loaded from a file, compiled into an EA (for Market products) or learned inside the EA. See the [product page](docs/products/ASQ_Learn.md).
+- **`ASQ_LearnLab` 1.02** learns a list of symbols in one run (`InpSymbols`, e.g. `EURUSD:10,XAUUSD:25,GBPUSD:13`, with an optional all-in cost per entry in points for each symbol, which matters most for scalping timeframes). It waits up to 60 s per symbol for a long M1/M5 history to download. Each symbol uses its own cost and gets its own report, models and CSV files. The run ends with a summary table and `summary_<TF>.csv`: out-of-sample years, engine and best-past-rule results, holdout and verdict.
+- **Test program for ASQ Learn.**
+  - `python/asq_learn_ref.py` is a reference implementation of the engine, operation by operation.
+  - `python/tests/test_asq_learn.py` adds 13 tests: no look-ahead in features and labels, no edge on random walks, an edge on persistent trends, a year's choice unchanged when the future is rewritten, a holdout that never reaches the test model, and golden values kept in sync with the MQL5 self-test.
+  - `mql5/Scripts/AlgoSphere/ASQ_LearnSelfTest.mq5` runs the compiled engine on the same synthetic prices (identical integer generator) and compares it year by year with the Python golden values.
+
+- `ASQ_ExportRates.mq5`, which exports bars for research, and `python/research/`, the research version of the engine on real bars. Results: [ASQ Learn on M5, three scalping tracks](docs/research/ASQ_Learn_M5_scalping_2026-11-30.md).
+  - On M5 after costs, from 2001, no consistent out-of-sample edge, whether with engine v1, engine v2 with trading windows, or a learned filter on the US-Open breakout.
+  - The US-Open breakout on gold had no gross edge from 2004 to 2021 on these data; its results come from 2022-2025.
+
+### Fixed
+- ASQ Learn: a year's out-of-sample result, used to choose the model of the next year, included the result of its last two bars, which is realised in the next year. The evidence now stops two bars before the end of the year.
+
+### Known issues
+- ASQ Learn has not been compiled in MetaEditor yet. Its logic was checked against a Python reference (identical yearly results) and on synthetic data (no edge on a random walk, edge on persistent trends), not on market data.
+
 ## 2026-11-27 — Repository restructure
 
 ### Changed

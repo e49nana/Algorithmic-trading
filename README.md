@@ -3,15 +3,15 @@
 [![CI](https://github.com/e49nana/algorithmic-trading/actions/workflows/ci.yml/badge.svg)](https://github.com/e49nana/algorithmic-trading/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-Free trading tools for **MetaTrader 5** and **NinjaTrader 8**: a scalping EA with its presets and Monte Carlo report, prop-firm and risk utilities, reusable MQL5 libraries, Smart Money Concepts indicators for NinjaTrader, and a tested Python Monte Carlo module.
+Free trading tools for **MetaTrader 5** and **NinjaTrader 8**: a scalping EA with its presets and Monte Carlo report, a walk-forward learning engine, prop-firm and risk utilities, reusable MQL5 libraries, Smart Money Concepts indicators for NinjaTrader, and a tested Python Monte Carlo module.
 
 Everything here is the free, open-source side of [AlgoSphere Quant](https://www.mql5.com/en/users/robin2.0). Paid products are sold on the MQL5 Market and their source is not in this repository.
 
 | Area | Content | Folder |
 |---|---|---|
-| MetaTrader 5 | 3 Expert Advisors, 3 example EAs, 3 indicators, 1 script, 10 include libraries, 5 presets | [`mql5/`](mql5) |
+| MetaTrader 5 | 4 Expert Advisors, 3 example EAs, 3 indicators, 4 scripts, 10 include libraries, a learning engine (6 modules), 5 presets | [`mql5/`](mql5) |
 | NinjaTrader 8 | 10 indicators, 5 strategies | [`ninjatrader/`](ninjatrader) |
-| Python | Monte Carlo simulations for trading and risk, 29 tests | [`python/`](python) |
+| Python | Monte Carlo simulations for trading and risk, reference implementation of the ASQ Learn engine, 42 tests | [`python/`](python) |
 | Docs | Risk framework, product pages, Monte Carlo report | [`docs/`](docs) |
 
 ---
@@ -36,6 +36,9 @@ The `mql5/` folder mirrors the terminal's own `MQL5` folder, so every `#include`
 | `ASQ_SafeScalping.mq5` | Breakout scalping EA for XAUUSD M5: EMA 50/200 trend, RSI, breakout, optional H1 confirmation, trailing, partial close at TP1, daily trade cap, peak drawdown stop. No martingale, grid or hedging. Uses `Include/ASQSafeScalping/`. | [product page](docs/products/ASQ_SafeScalping.md) · [Monte Carlo report](docs/reports/ASQ_SafeScalping_MonteCarlo_XAUUSD_M5.html) |
 | `ASQ_CommandDesk.mq5` | Command center for manual traders: one-click orders, hotkeys (B/S/X/R), staged multi-TP, adaptive trailing, drawdown guard, live R:R and metrics. | [screenshots](#screenshots) |
 | `ASQ_EquityCurve.mq5` | Live equity and balance curve on the chart: 4 display modes, drawdown, high-water mark, daily P&L, profit factor, streaks. | [screenshot](docs/images/ASQ_EquityCurve_Panel.png) |
+| `ASQ_LearnTrader.mq5` | Trades the ASQ Learn model, one decision per bar. FILE mode loads the model saved by `ASQ_LearnLab` (`test` for the holdout backtest, `live` to trade); SELF mode learns inside the EA and relearns every N months, a true walk-forward in the Strategy Tester. | [product page](docs/products/ASQ_Learn.md) |
+| `ASQ_Learn3.mq5` (folder `ASQ_Learn3/`) | ASQ Learn v3, research EA: a gradient-boosting model learned on the M5 history of 8 markets (2001-2026), embedded as ONNX, 43 causal features, predicts the move of the next hour. Enters when the expected move exceeds spread and commission, no entry from 23:00 to 01:59 server time (rollover), holds 12 bars, one position per symbol, lot sized at 0.5 % risk at the safety stop. The research behind it finds no edge after real retail costs: for study in the Strategy Tester, not for live trading. | [research](docs/research/ASQ_Learn_v2_GBM_2026-11-30.md) |
+| `ASQ_LearnDemo.mq5` | Demo of the ASQ Learn engine for the Strategy Tester in visual mode: panel (model, evidence, signal, position, result), end-of-learning and relearning lines, one line per trade. With the default `live` model a backtest of the past is in-sample; the `test` model (learned until 2025) makes 2026 out-of-sample. | [product page](docs/products/ASQ_Learn.md) |
 
 **Examples** — `mql5/Experts/AlgoSphere/Examples/`: each one shows how to wire a library into an EA.
 
@@ -58,6 +61,9 @@ The `mql5/` folder mirrors the terminal's own `MQL5` folder, so every `#include`
 | Program | What it does | Docs |
 |---|---|---|
 | `ASQ_JournalExport.mq5` | One-click CSV export of the trade history with R:R, win rate, expectancy, streaks, best/worst trade and average duration. | [product page](docs/products/ASQ_JournalExport.md) |
+| `ASQ_LearnLab.mq5` | Learns on the whole terminal history, one calendar year at a time and never with the future, then runs a single final test on the holdout (2026 by default). Takes the chart symbol or a list (`EURUSD,XAUUSD,...`) and ends with a summary table per symbol. Prints a yearly out-of-sample table and saves a test model, a live model, the live model as MQL5 code and CSV reports. | [product page](docs/products/ASQ_Learn.md) |
+| `ASQ_ExportRates.mq5` | Exports the closed bars of a list of symbols to binary files in `Common\Files\ASQ_Learn\export`, for research outside MetaTrader (`python/research/`). | [research](docs/research/ASQ_Learn_M5_scalping_2026-11-30.md) |
+| `ASQ_LearnSelfTest.mq5` | Test program of the compiled ASQ Learn engine: runs it on synthetic prices made by the same integer generator as the Python reference and checks the walk-forward year by year against the Python golden values, plus no look-ahead, no edge on random walks, feature parity, model files. Prints PASS/FAIL per test. | [product page](docs/products/ASQ_Learn.md#test-program) |
 
 ### Libraries — `mql5/Include/`
 
@@ -69,6 +75,12 @@ The `mql5/` folder mirrors the terminal's own `MQL5` folder, so every `#include`
 | `AlgoSphere/PositionSizer.mqh` | Risk-based lot sizing from stop distance, tick value and broker volume limits. |
 | `AlgoSphere/StopLossManager.mqh` | Stop-loss placement and management helpers. |
 | `AlgoSphere/SpreadMonitor.mqh` | Spread statistics and filtering. |
+| `AlgoSphere/Learn/ASQ_Learn.mqh` | ASQ Learn: the single include for EAs and scripts. [Product page](docs/products/ASQ_Learn.md). |
+| `AlgoSphere/Learn/ASQ_Learn_Features.mqh` | ASQ Learn: 25 causal features in ATR units, finite memory (a 3,000-bar window equals the full history). |
+| `AlgoSphere/Learn/ASQ_Learn_Teacher.mqh` | ASQ Learn: the teacher, perfect swing trades of K x ATR(100), each label with the bar where it became known. |
+| `AlgoSphere/Learn/ASQ_Learn_Model.mqh` | ASQ Learn: ridge regression from running sums, model save/load, model export as MQL5 code. |
+| `AlgoSphere/Learn/ASQ_Learn_Engine.mqh` | ASQ Learn: anchored yearly walk-forward with nested model selection among 96 candidates, holdout, reports. |
+| `AlgoSphere/Learn/ASQ_Learn_Agent.mqh` | ASQ Learn: what an EA uses, `Direction()` once per bar, from a file, a compiled model or self-learning. |
 | `ASQSafeScalping/ASQCore.mqh` | Safe Scalping: enums, structs, logging, utilities. |
 | `ASQSafeScalping/ASQStrategy.mqh` | Safe Scalping: 7-condition signal engine. |
 | `ASQSafeScalping/ASQTrading.mqh` | Safe Scalping: execution, risk, break-even, trailing, partial close, peak drawdown. |
@@ -131,9 +143,14 @@ More in [`docs/images/`](docs/images).
 ```bash
 cd python
 pip install -r requirements-dev.txt
-pytest            # 29 tests, incl. option prices checked against Black-Scholes
+pytest            # 42 tests, incl. option prices checked against Black-Scholes and the ASQ Learn engine
 python monte_carlo.py
+python asq_learn_ref.py   # golden values for the MQL5 self-test
 ```
+
+`asq_learn_ref.py` is the reference implementation of the [ASQ Learn](docs/products/ASQ_Learn.md) engine, operation by operation. `tests/test_asq_learn.py` checks the method through it: no future bar in the features or the labels, no edge found on random walks, an edge found on persistent trends, the choice made for a year unchanged when every later bar is rewritten, the holdout never reaching the test model. It also checks that the golden values in `ASQ_LearnSelfTest.mq5` are the current ones.
+
+`research/` holds the research version of the engine (numba) used on real bars exported by `ASQ_ExportRates.mq5`: the three M5 scalping tracks of 30.11.2026 and their results are in [docs/research](docs/research/ASQ_Learn_M5_scalping_2026-11-30.md). It needs `numba` on top of the requirements and is not run by CI.
 
 ```python
 from monte_carlo import simulate_drawdown, risk_of_ruin
@@ -159,7 +176,7 @@ algorithmic-trading/
 │   ├── Experts/AlgoSphere/  #   EAs, Examples/ for the libraries
 │   ├── Indicators/AlgoSphere/
 │   ├── Scripts/AlgoSphere/
-│   ├── Include/             #   AlgoSphere/ libraries, ASQSafeScalping/ modules
+│   ├── Include/             #   AlgoSphere/ libraries (Learn/ engine), ASQSafeScalping/ modules
 │   └── Presets/             #   .set files
 ├── ninjatrader/             # Indicators/, Strategies/ (NinjaScript C#)
 ├── python/                  # monte_carlo.py + tests/
@@ -175,7 +192,7 @@ Every pull request runs three jobs ([`.github/workflows/ci.yml`](.github/workflo
 | Job | Checks |
 |---|---|
 | Repository checks | `tools/check_repo.py`: no archives, binaries or oversized files; no tokens, keys or hard-coded chat IDs; UTF-8 sources; MQL5 files in the right folder with the right event handlers; every `#include` resolves; no trade calls inside indicators; copyright and version present; no broken links; every source file listed in this README. |
-| Python tests | `ruff` lint and format, `pytest` (29 tests). |
+| Python tests | `ruff` lint and format, `pytest` (42 tests). |
 | Secret scan | gitleaks on the commits of the pull request. |
 
 Run the same checks locally before pushing:
