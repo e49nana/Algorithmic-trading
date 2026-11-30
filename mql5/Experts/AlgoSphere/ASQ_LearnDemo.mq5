@@ -15,14 +15,15 @@
 //|  one line per relearning (SELF), entry arrows and one line per   |
 //|  trade (green = win, red = loss).                                |
 //|                                                                  |
-//|  Default: model "test" saved by ASQ_LearnLab, learned until      |
-//|  2025.12.31. A backtest from 2026.01.01 is out-of-sample.        |
+//|  Default: model "live" saved by ASQ_LearnLab, learned on the    |
+//|  whole history: a backtest of the past is in-sample (red line). |
+//|  Tag "test" (learned until 2025.12.31): 2026 is out-of-sample.  |
 //+------------------------------------------------------------------+
 #property copyright   "Copyright 2026, AlgoSphere Quant"
 #property link        "https://www.mql5.com/en/users/robin2.0"
-#property version     "1.00"
+#property version     "1.01"
 #property description "ASQ Learn Demo: watch the ASQ learning engine trade in the Strategy Tester (visual mode)."
-#property description "FILE: model saved by ASQ_LearnLab ('test' = learned until 2025.12.31, backtest 2026 = out-of-sample)."
+#property description "FILE: model saved by ASQ_LearnLab. Default 'live' = learned on the whole history (backtest of the past = in-sample)."
 #property description "SELF: learns inside the EA, again every N months (start the test early)."
 #property description "Demo only. No edge is claimed: judge it on out-of-sample data and on a demo account."
 
@@ -32,7 +33,7 @@
 input group "Learning engine"
 input ENUM_ASQ_LEARN_SOURCE    InpSource        = ASQ_LEARN_SOURCE_FILE;  // Model source
 input ENUM_TIMEFRAMES          InpLearnTF       = PERIOD_M5;              // Learning timeframe
-input string                   InpModelTag      = "test";                 // FILE: model tag (test = learned until the holdout)
+input string                   InpModelTag      = "live";                 // FILE: model tag (live = whole history, test = until the holdout)
 input int                      InpRelearnMonths = 12;                     // SELF: learn again every N months
 input int                      InpMinTrainYears = 3;                      // SELF: years before the first test year
 input int                      InpMinFolds      = 2;                      // SELF: test years before trading
