@@ -62,3 +62,18 @@ Where the fixed-cost result came from (`gbm_hours.py`):
 - **Gold:** -884 R from 2013 to 2026 with realistic costs, -1282 R in 2024-2026 alone.
 
 **Conclusion.** With realistic costs there is no robust edge in this design. What remains from 2013 to 2026 (+666 R over 14 years, mostly USDJPY and EURUSD) is small and comes after several variants were tried. The table costs of `gbm.py` must not be used again without the bar spread; any next design should learn and trade with the cost of each bar and keep out of the rollover hours from the start.
+
+## v3: costs and rollover built in from the start (`gbm3.py`)
+
+Rules fixed before the run (also in the script docstring): cost = max(table cost, larger spread of the entry and exit bars + 7 points), decision on the spread of the last closed bar; no entry and no learning from 23:00 to 01:59 server time; same model, walk-forward and past-only calibration; horizons 1, 2 and 4 hours; each year the horizon and the markets are chosen from the previous out-of-sample years only (a market trades if its own past result is above zero). Main judgement 2013-2026.
+
+| | Full period | 2013-2026 |
+|---|---|---|
+| H = 1 h, all markets | +845 R, 10/21 years, t +0.94 | +204 R, 6/14 years, t +0.29 |
+| H = 2 h, all markets | +666 R, 9/21, t +0.39 | -988 R, 4/14, t -0.75 |
+| H = 4 h, all markets | -3208 R, 9/21, t -1.31 | -4692 R, 4/14, t -2.75 |
+| **Walk-forward choice of horizon and markets** | +1801 R, 14/21, t +1.65 | **+297 R, 9/14, t +0.43** |
+
+The walk-forward system keeps EURUSD and NZDUSD, adds USDJPY and USDCAD in some years, and drops the metals. Its gains come from 2006-2010 (when NZDUSD has no spread recorded); from 2013 the curve is flat (11,117 trades, 49.5 % winners).
+
+**Conclusion of v2 and v3:** the model has some predictive power, but on M5 it is smaller than the real cost of a retail account. With costs and the rollover handled from the start, there is no edge to sell.
