@@ -17,7 +17,7 @@
 //|   summary_<TF>.csv       one line per symbol                     |
 //+------------------------------------------------------------------+
 #property copyright   "Copyright 2026, AlgoSphere Quant"
-#property version     "1.02"
+#property version     "1.03"
 #property script_show_inputs
 #property description "ASQ Learn: year-by-year walk-forward on the whole history."
 #property description "Every year is traded by a model learned on the years before it only."
@@ -27,8 +27,8 @@
 #include <AlgoSphere/Learn/ASQ_Learn.mqh>
 
 input string                   InpSymbols       = "";                     // Symbols, e.g. EURUSD:10,XAUUSD:25 (cost in points; empty = chart)
-input ENUM_TIMEFRAMES          InpTimeframe     = PERIOD_H1;              // Timeframe
-input datetime                 InpHistoryStart  = D'1970.01.01 00:00';    // History start (1970 = everything available)
+input ENUM_TIMEFRAMES          InpTimeframe     = PERIOD_M5;              // Timeframe (M5 = scalping)
+input datetime                 InpHistoryStart  = D'2001.01.01 00:00';    // History start (M5 before 2001 is often daily bars; 1970 = all)
 input datetime                 InpHoldoutStart  = D'2026.01.01 00:00';    // Final test start (never seen before)
 input int                      InpSpreadPts     = -1;                     // Default cost in points (-1 = current spread of each symbol)
 input int                      InpMinTrainYears = 3;                      // Years of history before the first test year

@@ -13,7 +13,7 @@
 //|    has enough history, then every trade uses the past only.      |
 //+------------------------------------------------------------------+
 #property copyright   "Copyright 2026, AlgoSphere Quant"
-#property version     "1.00"
+#property version     "1.01"
 #property description "ASQ Learn Trader: trades the model of the ASQ learning engine."
 #property description "FILE: model from ASQ_LearnLab ('test' for the holdout backtest, 'live' to trade)."
 #property description "SELF: learns inside the EA, again every N months - a true walk-forward in the tester."
@@ -23,7 +23,7 @@
 
 input group "Learning engine"
 input ENUM_ASQ_LEARN_SOURCE    InpSource        = ASQ_LEARN_SOURCE_FILE;  // Model source
-input ENUM_TIMEFRAMES          InpLearnTF       = PERIOD_H1;              // Learning timeframe
+input ENUM_TIMEFRAMES          InpLearnTF       = PERIOD_M5;              // Learning timeframe (M5 = scalping)
 input string                   InpModelTag      = "live";                 // FILE: model tag (live / test)
 input int                      InpRelearnMonths = 3;                      // SELF: learn again every N months
 input int                      InpMinTrainYears = 3;                      // SELF: years before the first test year

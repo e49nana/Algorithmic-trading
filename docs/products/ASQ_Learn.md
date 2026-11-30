@@ -38,7 +38,7 @@ Every window has finite memory, so an EA that reads 3,000 bars computes exactly 
 
 **Before the first run:** set Tools > Options > Charts > Max bars in chart to Unlimited, then restart the terminal. Otherwise `CopyRates` cuts the history. The script warns when it sees a cut.
 
-**1. Learn.** Run `ASQ_LearnLab` on a chart of the symbol (defaults: H1, all history, holdout from 2026.01.01, current spread). To learn several markets in one run, list them in `Symbols` (for example `EURUSD:10,XAUUSD:25,GBPUSD:13`, where the number is the all-in cost per entry in points: spread plus commission; without it, the current spread of the symbol is used). Each symbol keeps its own cost, report and files, and the run ends with a summary table per symbol (`summary_<TF>.csv`). Symbol names depend on the broker (`XAUUSD`, `GOLD`, `XAUUSD.m`): a name the broker does not have is reported, not guessed. The Experts tab shows one row per year:
+**1. Learn.** Run `ASQ_LearnLab` on a chart of the symbol (defaults since 1.03: M5 for scalping, history from 2001.01.01, holdout from 2026.01.01, current spread; on many brokers M5 bars before 2001 are daily bars). To learn several markets in one run, list them in `Symbols` (for example `EURUSD:10,XAUUSD:25,GBPUSD:13`, where the number is the all-in cost per entry in points: spread plus commission; without it, the current spread of the symbol is used). Each symbol keeps its own cost, report and files, and the run ends with a summary table per symbol (`summary_<TF>.csv`). Symbol names depend on the broker (`XAUUSD`, `GOLD`, `XAUUSD.m`): a name the broker does not have is reported, not guessed. The Experts tab shows one row per year:
 
 - **ENGINE**: out-of-sample result of the engine, and the model it chose that year;
 - **BEST PAST RULE**: the old method done honestly, i.e. the best rule so far, applied to the following year;
@@ -65,7 +65,7 @@ A final verdict says whether the edge is consistent, weak or absent. Files go to
 
 Settings for the SELF backtest:
 
-- `ASQ_LearnTrader`, Source = SELF, learning timeframe H1;
+- `ASQ_LearnTrader`, Source = SELF, learning timeframe M5 (default since 1.01);
 - dates from the earliest the broker has to today. The tester gives only about one year of history before the start date, so a test started in 2015 cannot learn from 2003;
 - modelling "Open prices only" is enough, because the EA decides once per bar, at the open.
 

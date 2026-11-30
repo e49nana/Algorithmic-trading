@@ -2,6 +2,14 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Each product keeps its own version in `#property version`; this file records repository-level changes.
 
+## 2026-11-30 — ASQ Learn MT5 package
+
+### Changed
+- `ASQ_LearnLab` 1.03 and `ASQ_LearnTrader` 1.01 default to M5 (scalping). `ASQ_LearnLab` starts its history on 2001.01.01, because many brokers store M5 bars before 2001 as daily bars.
+
+### Removed from known issues
+- ASQ Learn compiles in MetaEditor with 0 errors and 0 warnings, and `ASQ_LearnSelfTest` passes on the compiled engine.
+
 ## 2026-11-29 — ASQ Learn 1.00
 
 ### Added
