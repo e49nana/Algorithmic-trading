@@ -1,0 +1,28 @@
+{
+ "H": 12,
+ "slope": 0.6790345979871332,
+ "selected": [
+  "EURUSD",
+  "NZDUSD",
+  "USDCAD",
+  "USDJPY"
+ ],
+ "features": 43,
+ "commission_pts": 7,
+ "block_hours": [
+  23,
+  0,
+  1
+ ],
+ "floors": {
+  "XAUUSD": 25,
+  "XAGUSD": 30,
+  "EURUSD": 10,
+  "GBPUSD": 13,
+  "USDJPY": 12,
+  "USDCHF": 13,
+  "USDCAD": 15,
+  "NZDUSD": 15,
+  "AUDUSD": 11
+ }
+}
