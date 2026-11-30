@@ -76,3 +76,31 @@ How the primary model's result splits by period and cost:
 - **Data.** These are one broker's demo data. A raw-spread account with low commission changes the cost line, not the gross result.
 - **Exits.** For the US-Open study, a bar that touches both the stop and the target counts as a stop. The M5 bars hide the order of the two inside the bar.
 - **Spread.** The cost per entry is constant over 25 years. Spreads on gold were wider in 2004-2010, so the costs of those years are, if anything, understated.
+
+## Addendum: the Scalp Engine of SafeScalperPro 4.2 over 22 years
+
+`python/research/scalp.py` replays the rules of `SSPScalp.mqh` (4.2) on the same M5 exports: 07:00-20:00 GMT, Bollinger (20, 2) + RSI(2) mean reversion, EMA 50/200 trend filter from 13:00 GMT, stop 1.5 / 2 ATR(14), target the Bollinger middle line, time stop 12 / 24 bars, spread filter 12 % of ATR, one position at a time. The cost of each trade is the recorded spread of its entry bar, plus 7 points of commission in the second line (a raw-spread account at $7 per lot). Trailing stop and partial close of 4.2 only manage US-Open positions, so they do not apply here.
+
+| Market | Cost | R per trade | PF | to 2021 | 2022-2025 | 2026 | Positive years |
+|---|---|---|---|---|---|---|---|
+| XAUUSD (from 2004) | spread | +0.006 | 1.04 | +59 R | −13 R | +82 R | 12/21 |
+| XAUUSD | spread + 7 | −0.049 | 0.99 | −946 R | −181 R | +68 R | 7/21 |
+| EURUSD | spread | −0.010 | 0.96 | −270 R | +2 R | +70 R | 8/19 |
+| GBPUSD | spread | −0.032 | 0.93 | −327 R | −226 R | +12 R | 3/19 |
+| USDJPY | spread | −0.030 | 0.96 | −294 R | −187 R | +31 R | 2/15 |
+| USDCHF | spread | −0.011 | 0.98 | −221 R | +108 R | −13 R | 6/15 |
+| AUDUSD | spread | −0.025 | 0.96 | −175 R | −88 R | −15 R | 5/17 |
+
+With 7 points of commission every forex pair loses in at least 15 of its years (PF 0.80-0.84).
+
+Three changes were declared before they were run, on gold:
+
+| Change | Cost | R per trade | PF | to 2021 | 2022-2025 | 2026 |
+|---|---|---|---|---|---|---|
+| Spread filter 6 % of ATR instead of 12 % | spread | −0.002 | 1.03 | −27 R | −97 R | +83 R |
+| Only in the direction of the D1 trend (close vs SMA 100) | spread | +0.001 | 1.04 | −26 R | +3 R | +35 R |
+| Trade only if the engine's own trades of the last 12 months are positive | spread | +0.022 | 1.05 | +230 R | −50 R | +82 R |
+| same | spread + 7 | +0.009 | 1.05 | 0 R | −9 R | +59 R |
+| same, last 3 months | spread + 7 | −0.007 | 1.02 | +16 R | −125 R | +66 R |
+
+**Conclusion.** The Scalp Engine is close to break-even on gold before commission and loses after it; it loses on the five forex pairs. 2026 is positive on gold in every variant, which is what a backtest over the last months shows. None of the three changes creates an edge; the filter on the engine's own results only cuts the losses of the bad years. Years 2011-2019 on gold have few trades because the recorded spread of those years is often above 12 % of ATR(14).
