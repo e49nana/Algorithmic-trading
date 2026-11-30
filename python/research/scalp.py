@@ -58,8 +58,27 @@ def bands(c, p, k):
 
 
 @njit(cache=True)
-def replay(o, h, lw, c, spread_px, gmt_min, atr, mid, up, dn, rsi, ef, es, cost, min_dist, bar_spread,
-           spread_frac, d1_trend, use_d1):
+def replay(
+    o,
+    h,
+    lw,
+    c,
+    spread_px,
+    gmt_min,
+    atr,
+    mid,
+    up,
+    dn,
+    rsi,
+    ef,
+    es,
+    cost,
+    min_dist,
+    bar_spread,
+    spread_frac,
+    d1_trend,
+    use_d1,
+):
     n = len(c)
     res = []
     j = 210
@@ -160,8 +179,27 @@ def run(bars, cost_pts, bar_spread=False, spread_frac=0.12, use_d1=False):
     spread_px = bars["spread"].astype(np.float64) * point
     d1 = daily_trend(t, c, 100)
     cost = cost_pts * point
-    tr = replay(o, h, lw, c, spread_px, gmt, atr14, mid, up, dn, rsi, ef, es, cost, 5 * point, bar_spread,
-                spread_frac, d1, use_d1)
+    tr = replay(
+        o,
+        h,
+        lw,
+        c,
+        spread_px,
+        gmt,
+        atr14,
+        mid,
+        up,
+        dn,
+        rsi,
+        ef,
+        es,
+        cost,
+        5 * point,
+        bar_spread,
+        spread_frac,
+        d1,
+        use_d1,
+    )
     years = np.array([dt.datetime.fromtimestamp(int(t[x[0]]), dt.timezone.utc).year for x in tr])
     pnl_pts = np.array([x[2] for x in tr]) / point
     r = np.array([x[3] for x in tr])
@@ -188,6 +226,8 @@ if __name__ == "__main__":
         for extra in (0, 7):
             y, pts, r, _, _ = run(b, extra, bar_spread=True)
             pf = pts[pts > 0].sum() / -pts[pts < 0].sum()
-            print(f"{sym} spread+{extra}: {len(r)} trades, {r.mean():+.3f} R/trade, PF {pf:.2f}, "
-                  f"<=2021 {r[y <= 2021].sum():+.0f} R, 2022-25 {r[(y >= 2022) & (y <= 2025)].sum():+.0f} R, "
-                  f"2026 {r[y == 2026].sum():+.0f} R")
+            print(
+                f"{sym} spread+{extra}: {len(r)} trades, {r.mean():+.3f} R/trade, PF {pf:.2f}, "
+                f"<=2021 {r[y <= 2021].sum():+.0f} R, 2022-25 {r[(y >= 2022) & (y <= 2025)].sum():+.0f} R, "
+                f"2026 {r[y == 2026].sum():+.0f} R"
+            )

@@ -2,7 +2,6 @@
 decision on the last closed bar, cost = max(floor, spread now + 7 points), no entry 23:00-01:59 server,
 hold 12 bars, safety stop 5 ATR, buy pays the spread at entry, sell at exit, no commission charged."""
 
-
 import gbm
 import gbm3
 import numpy as np
@@ -113,7 +112,8 @@ if __name__ == "__main__":
         wy = w.groupby("year").usd.sum()
         print(
             f"{sym:8s} | {len(a):4d} trades, {a.R.sum():+7.1f} R, {a.usd.sum():+8.2f} USD | "
-            f"{len(w):5d} trades, {w.R.sum():+7.1f} R, {w.usd.sum():+8.2f} USD, positive years {(wy > 0).sum()}/{len(wy)}, "
+            f"{len(w):5d} trades, {w.R.sum():+7.1f} R, {w.usd.sum():+8.2f} USD, "
+            f"positive years {(wy > 0).sum()}/{len(wy)}, "
             f"last trade {w.time.max() if len(w) else '-'}"
         )
     print(f"TOTAL 0.01 lot: 2026 in-sample {tot26:+.2f} USD | walk-forward 2013-2026 {tot_wf:+.2f} USD")
