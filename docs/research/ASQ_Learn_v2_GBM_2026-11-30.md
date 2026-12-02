@@ -93,3 +93,25 @@ The walk-forward result rises from A to D and falls at E, while the in-sample re
 Backtest simulation of the EA with this model (`gbm3_tester.py`: open prices, spread of each bar, no commission, 10 000 USD per market, risk 0.5 % at the 5-ATR stop), walk-forward 2010-2026: EURUSD +153 % (max DD 7 %), USDJPY +113 % (8 %), GBPUSD +35 % (11 %), XAUUSD +15 % (25 %), USDCHF +14 %, NZDUSD +9 %, USDCAD +8 %, XAGUSD -16 %.
 
 The model in the EA (`ASQ_Learn4_D.onnx`, 1.9 MB, not in git) is rung D trained on every bar to 30 Nov 2026, calibration slope 0.3776, margin 1.25.
+
+## Confirmation filter and engine settings, tuned up to the edge of overfitting (2 Dec 2026)
+
+**Confirmation filter** (`confirm_filter.py`): the 15 market features of the former Overfit module plus direction and engine, a regression tree on the result of each past trade of the two Pro 4.2 engines on XAUUSD M5 (25,638 trades, 2004-2026), active the same way in backtest and live. Depth ladder 1 to unlimited, yearly walk-forward, choice on 2009-2018, test 2019-2026.
+
+| Depth | In-sample 2009-2018 | Walk-forward 2009-2018 | Test 2019-2026 |
+|---|---|---|---|
+| no filter | | -154 R (2/10) | -176 R (2/8) |
+| 6 | +185 R | -38 R | +69 R |
+| **12 (chosen)** | +612 R | **+11 R (6/10)** | **-26 R (3/8)** |
+| unlimited | +1235 R | -63 R | -86 R |
+
+The in-sample result keeps rising with the depth; out of sample every depth stays near zero. The filter cuts the losses of the engines by trading less; it does not create an edge.
+
+**Engine settings** (`opt_engines.py`), each year the setting with the best result over all previous years:
+
+| Engine | Pro 4.2 setting, 2009-2018 / 2019-2026 | Walk-forward, 2009-2018 / 2019-2026 | Setting chosen for 2027 |
+|---|---|---|---|
+| US-Open (24 settings, 25 points) | -236 R / -4 R | -186 R / -9 R | range 30 min, window 120 min, SL 2, TP 4 ATR |
+| Scalp (48 settings, spread + 7 points) | +82 R / -172 R | +84 R (8/10) / -16 R (2/8) | RSI(2) 5/95, Bollinger 2.0, SL 1.5/2 ATR, 12/24 bars, US session only |
+
+Even the setting chosen after seeing every year (pure overfit) stays near zero for the US-Open engine (-161 R / +6 R). The walk-forward scalp setting cuts the 2019-2026 loss from -172 R to -16 R.
