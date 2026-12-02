@@ -77,3 +77,19 @@ Rules fixed before the run (also in the script docstring): cost = max(table cost
 The walk-forward system keeps EURUSD and NZDUSD, adds USDJPY and USDCAD in some years, and drops the metals. Its gains come from 2006-2010 (when NZDUSD has no spread recorded); from 2013 the curve is flat (11,117 trades, 49.5 % winners).
 
 **Conclusion of v2 and v3:** the model has some predictive power, but on M5 it is smaller than the real cost of a retail account. With costs and the rollover handled from the start, there is no edge to sell.
+
+## v4: settings tuned on the past, up to the edge of overfitting (`gbm4.py`, 2 Dec 2026)
+
+Fixed before the run: a capacity ladder of the model (A: 7 leaves, 100 trees; B: 15, 200; C: 31, 200 = v3; D: 63, 400; E: 127, 600), entry margins of 1, 1.25, 1.5 and 2 times the cost, 2-year walk-forward blocks, choice on 2009-2018, final test on 2019-2026 (never used for the choice). Costs include 7 points of commission.
+
+| Rung, margin | In-sample 2009-2018 | Walk-forward 2009-2018 | Test 2019-2026 |
+|---|---|---|---|
+| C, 1.0 (v3) | +2712 R | +674 R (7/10) | -1096 R (0/8) |
+| **D, 1.25 (chosen)** | **+3284 R** | **+1195 R (9/10)** | **-635 R (3/8)** |
+| E, 1.5 | +2703 R | +558 R (10/10) | -48 R (5/8) |
+
+The walk-forward result rises from A to D and falls at E, while the in-sample result keeps rising: D is the most complex rung that still generalises on 2009-2018. On 2019-2026 every setting loses with 7 points of commission; with the spread only (the MetaQuotes-Demo tester), D at 1.25 makes +263 R (6/8 years). By market on the test, with the spread only: USDJPY +342 R, EURUSD +249 R, gold -227 R, silver -62 R, the other pairs between -33 and +23 R.
+
+Backtest simulation of the EA with this model (`gbm3_tester.py`: open prices, spread of each bar, no commission, 10 000 USD per market, risk 0.5 % at the 5-ATR stop), walk-forward 2010-2026: EURUSD +153 % (max DD 7 %), USDJPY +113 % (8 %), GBPUSD +35 % (11 %), XAUUSD +15 % (25 %), USDCHF +14 %, NZDUSD +9 %, USDCAD +8 %, XAGUSD -16 %.
+
+The model in the EA (`ASQ_Learn4_D.onnx`, 1.9 MB, not in git) is rung D trained on every bar to 30 Nov 2026, calibration slope 0.3776, margin 1.25.

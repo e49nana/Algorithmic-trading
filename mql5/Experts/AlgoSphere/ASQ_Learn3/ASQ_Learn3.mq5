@@ -1,7 +1,7 @@
 //+------------------------------------------------------------------+
 //|                                                ASQ_Learn3.mq5    |
 //|                        Copyright 2026, AlgoSphere Quant          |
-//|  ASQ Learn v3 - M5 trading system learned on the M5 history of   |
+//|  ASQ Learn v3 EA, v4 model - M5 system learned on the history of |
 //|  8 markets (XAUUSD XAGUSD EURUSD GBPUSD USDJPY USDCHF USDCAD     |
 //|  NZDUSD, 2001 - 30 Nov 2026). Gradient-boosting model (ONNX,     |
 //|  embedded), 43 causal features, prediction of the next hour.     |
@@ -9,6 +9,7 @@
 //|  Rules (same as the research, python/research/gbm3.py):          |
 //|  - on each new M5 bar, features of the last closed bar;          |
 //|  - prediction x calibration slope = expected move in ATR(100);   |
+//|  - model rung D (63 leaves, 400 trees), entry margin 1.25 x cost;|
 //|  - enter when |expected move| x ATR > cost (spread + commission, |
 //|    never below the market floor);                                |
 //|  - no entry from 23:00 to 01:59 server time (rollover);          |
@@ -18,18 +19,19 @@
 //+------------------------------------------------------------------+
 #property copyright   "Copyright 2026, AlgoSphere Quant"
 #property link        "https://www.mql5.com/en/users/robin2.0"
-#property version     "1.01"
-#property description "ASQ Learn v3: M5 system learned on 8 markets (2001-2026), model embedded (ONNX)."
-#property description "Walk-forward 2013-2026, real costs: +297 R for the portfolio, 9 of 14 years positive. No guarantee."
+#property version     "1.02"
+#property description "ASQ Learn v4 model in the v3 EA: M5 system learned on 8 markets (2001-2026), model embedded (ONNX)."
+#property description "Settings chosen on 2009-2018, tested on 2019-2026 (never used for the choice). No guarantee."
 
 #include <Trade/Trade.mqh>
 #include <AlgoSphere/Learn/ASQ_Learn.mqh>
 
-#resource "ASQ_Learn3_H12.onnx" as uchar g_onnx[]
+#resource "ASQ_Learn4_D.onnx" as uchar g_onnx[]
 
 #define L3_NF        43
 #define L3_H         12
-#define L3_SLOPE     0.679
+#define L3_SLOPE     0.3776
+#define L3_MARGIN    1.25
 #define L3_WINDOW    4000
 #define L3_PFX       "ASQL3_"
 
@@ -258,7 +260,7 @@ double L3Lots(const int dir, const double stopDist)
 
 void L3Show()
   {
-   Comment(StringFormat("ASQ Learn v3 (M5, model of 30 Nov 2026, horizon %d bars)\n%s\n"
+   Comment(StringFormat("ASQ Learn 1.02 (M5, model D of 30 Nov 2026, horizon %d bars)\n%s\n"
                         "Market: %s | floor %.0f pts + commission %.0f pts\n"
                         "Last decision: expected move %+.3f ATR | cost %.3f ATR | ATR %s\n%s",
                         L3_H, g_selected ? "Market kept by the walk-forward" :
@@ -288,9 +290,10 @@ int OnInit()
    g_trade.SetExpertMagicNumber(InpMagic);
    g_trade.SetDeviationInPoints(InpSlippagePts);
    g_trade.SetTypeFillingBySymbol(_Symbol);
-   Print("ASQ Learn3: model learned on M5 2001 - 30 Nov 2026, 8 markets. Walk-forward 2013-2026 with real costs: "
-         "+297 R for the portfolio (9 of 14 years positive); by market EURUSD +433, USDJPY +529, USDCAD +88, NZDUSD +69, "
-         "GBPUSD -126, USDCHF -76, XAGUSD -145, XAUUSD -568 R. Past results do not guarantee future results.");
+   Print("ASQ Learn3 1.02: model rung D (63 leaves, 400 trees), entry margin 1.25 x cost, learned on M5 2001 - "
+         "30 Nov 2026 (8 markets). Chosen on 2009-2018 (walk-forward +1195 R, 9 of 10 years positive); test 2019-2026, "
+         "never used for the choice: -635 R with 7 points of commission, +263 R with the spread only. "
+         "Past results do not guarantee future results.");
    if(!g_selected)
       PrintFormat("ASQ Learn3: %s is not among the markets kept by the walk-forward (EURUSD, NZDUSD, USDCAD, USDJPY)%s",
                   _Symbol, InpOnlySelected ? " - no trading." : " - trading anyway (InpOnlySelected = false).");
@@ -352,7 +355,7 @@ void OnTick()
    const double cost = MathMax(g_floor * _Point, spreadNow + InpCommissionPts * _Point);
    g_lastPred = pred;
    g_lastMove = move;
-   g_lastCost = cost / atr;
+   g_lastCost = L3_MARGIN * cost / atr;
    g_lastAtr = atr;
    if(!g_selected && InpOnlySelected)
      {
@@ -366,7 +369,7 @@ void OnTick()
       L3Show();
       return;
      }
-   if(MathAbs(move) * atr <= cost)
+   if(MathAbs(move) * atr <= L3_MARGIN * cost)
      {
       g_status = "expected move below the cost: no entry";
       L3Show();

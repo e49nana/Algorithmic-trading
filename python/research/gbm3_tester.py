@@ -16,13 +16,13 @@ CONTRACT = {"XAUUSD": 100.0, "XAGUSD": 5000.0}
 
 
 @njit(cache=True)
-def trades(move, o, h, lw, sp, atr, hour, floor, comm, s, e, out):
+def trades(move, o, h, lw, sp, atr, hour, floor, comm, s, e, out, margin=1.0):
     n = 0
     i = s
     while i < e:
         m = move[i - s]
         if hour[i] != 23 and hour[i] != 0 and hour[i] != 1 and atr[i] > 0.0:
-            if abs(m) * atr[i] > max(floor, sp[i + 1] + comm):
+            if abs(m) * atr[i] > margin * max(floor, sp[i + 1] + comm):
                 d = 1 if m > 0 else -1
                 ent = o[i + 1] + (sp[i + 1] if d > 0 else 0.0)
                 stop = SL_ATR * atr[i]
@@ -49,7 +49,7 @@ def trades(move, o, h, lw, sp, atr, hour, floor, comm, s, e, out):
     return n
 
 
-def backtest(sym, sess, y0, y1, start=10000.0):
+def backtest(sym, sess, y0, y1, start=10000.0, slope=SLOPE, margin=1.0, move_fn=None):
     d = gbm3.build3(sym, H)
     b = rlib.load_bin(f"{gbm.EXPORT}/{sym}_M5.bin")
     keep = b["time"] >= d["t"][0]
@@ -57,7 +57,10 @@ def backtest(sym, sess, y0, y1, start=10000.0):
     hour = ((d["t"] % 86400) // 3600).astype(np.int64)
     sel = np.nonzero((d["years"] >= y0) & (d["years"] <= y1))[0]
     s, e = int(sel[0]), int(min(sel[-1] + 1, len(d["o"]) - H - 2))
-    move = SLOPE * sess.run(None, {"input": d["X"][s:e]})[0].ravel().astype(np.float64)
+    if move_fn is None:
+        move = slope * sess.run(None, {"input": d["X"][s:e]})[0].ravel().astype(np.float64)
+    else:
+        move = np.nan_to_num(move_fn(d, s, e)).astype(np.float64)
     out = np.zeros((e - s, 5))
     n = trades(
         move,
@@ -72,6 +75,7 @@ def backtest(sym, sess, y0, y1, start=10000.0):
         s,
         e,
         out,
+        margin,
     )
     contract = CONTRACT.get(sym, 100000.0)
     bal, rows = start, []
