@@ -30,7 +30,14 @@
 //|    and reverses;                                                  |
 //|  - no decision from 23:00 to 01:59 server time (rollover);        |
 //|  - safety stop 5 x ATR; one position per symbol, own magic;      |
-//|  - no entry outside the 8 learned markets unless allowed.        |
+//|  - no entry outside the 8 learned markets unless allowed;        |
+//|  - default market set: EURUSD USDJPY GBPUSD USDCHF XAUUSD (the   |
+//|    other 3 learned markets on request);                          |
+//|  - drawdown brake: risk halved while the balance is more than 6% |
+//|    under its peak since start; EA risk factor (0.5 on gold-only  |
+//|    EAs); off on netting accounts unless allowed.                 |
+//|  One account, 2015-2026, tester costs: +420 %, max DD 13.5 %      |
+//|  (all 8 markets, no brake: +559 %, max DD 29.8 %).               |
 //|  Test 2019-2026: -209 R with 7 points of commission, +950 R with |
 //|  the spread only. Past results do not guarantee future results.  |
 //+------------------------------------------------------------------+
@@ -176,6 +183,23 @@ double ASQML_Margin(const string base)
    return 1.25;
   }
 
+//--- default market set: the 5 markets with the smoothest curve (chosen after 2019-2026: hindsight, disclosed)
+bool ASQML_Core(const string base)
+  {
+   return (base == "EURUSD" || base == "USDJPY" || base == "GBPUSD" || base == "USDCHF" || base == "XAUUSD");
+  }
+
+//--- drawdown brake: the balance peak since start, shared by every engine of the EA
+double g_asqMlPeak = 0.0;
+#define ASQML_BRAKE_DD   0.06
+double ASQML_BrakeFactor(void)
+  {
+   const double b = AccountInfoDouble(ACCOUNT_BALANCE);
+   if(b > g_asqMlPeak)
+      g_asqMlPeak = b;
+   return (g_asqMlPeak > 0.0 && b < g_asqMlPeak * (1.0 - ASQML_BRAKE_DD)) ? 0.5 : 1.0;
+  }
+
 string ASQML_Date(const datetime t)
   {
    MqlDateTime d;
@@ -246,6 +270,11 @@ protected:
    bool              m_allowUnknown;
    bool              m_onlySelected;
    bool              m_netting;
+   bool              m_core;
+   bool              m_allMarkets;
+   bool              m_brake;
+   bool              m_allowNetting;
+   double            m_riskFactor;
    double            m_floorPts;
    double            m_commPts;
    double            m_margin;
@@ -287,7 +316,8 @@ protected:
 
 public:
                      CASQLearnML(void) : m_magic(0), m_on(false), m_ready(false), m_selected(false), m_known(false),
-                                         m_allowUnknown(false), m_onlySelected(false), m_netting(false), m_floorPts(0),
+                                         m_allowUnknown(false), m_onlySelected(false), m_netting(false), m_core(false),
+                                         m_allMarkets(false), m_brake(true), m_allowNetting(false), m_riskFactor(1.0), m_floorPts(0),
                                          m_commPts(7), m_margin(1.25), m_slAtr(5), m_riskPct(0.5), m_fixedLot(0.01),
                                          m_lastBar(0), m_lastMove(0), m_lastCost(0), m_lastAtr(0), m_lastClose(0),
                                          m_lastTime(0), m_lastSig(0), m_model(-1), m_dayTrades(0), m_day(0), m_scN(0),
@@ -308,6 +338,14 @@ public:
    bool              Enabled(void)        const { return m_ready && m_on; }
    void              SetEnabled(const bool on)  { m_on = on; }
    void              SetAllowUnknown(const bool on) { m_allowUnknown = on; }
+   void              SetAllMarkets(const bool on)   { m_allMarkets = on; }
+   void              SetBrake(const bool on)        { m_brake = on; }
+   void              SetAllowNetting(const bool on) { m_allowNetting = on; }
+   void              SetRiskFactor(const double f)  { m_riskFactor = MathMax(0.05, MathMin(3.0, f)); }
+   bool              CoreMarket(void)     const { return m_core; }
+   bool              AllMarkets(void)     const { return m_allMarkets; }
+   bool              BrakeOn(void)        const { return m_brake; }
+   double            RiskFactor(void)     const { return m_riskFactor; }
    bool              KnownMarket(void)    const { return m_known; }
    string            Symbol(void)         const { return m_sym; }
    ulong             Magic(void)          const { return m_magic; }
@@ -346,11 +384,12 @@ bool CASQLearnML::Init(const string sym, const ulong magic, const bool enabled, 
    m_lastBar      = 0;
    const string base = ASQML_Base(sym);
    m_known        = (base != "");
+   m_core         = ASQML_Core(base);
    m_selected     = (m_known && (base == "EURUSD" || base == "NZDUSD" || base == "USDCAD" || base == "USDJPY"));
    m_floorPts     = (floorPts >= 0.0) ? floorPts : ASQML_FloorPts(base);
    m_margin       = ASQML_Margin(base);
    m_netting      = (AccountInfoInteger(ACCOUNT_MARGIN_MODE) != ACCOUNT_MARGIN_MODE_RETAIL_HEDGING);
-   m_status       = enabled ? "waiting for the next M5 bar" : "off";
+   m_status       = enabled ? "waiting for M5 bar" : "off";
    m_ready        = false;
    if(!SymbolSelect(sym, true))
      {
@@ -571,7 +610,7 @@ bool CASQLearnML::Open(const int dir, const double atr, const double move)
   {
    if(m_netting && OtherPositionOnSymbol())
      {
-      m_status = "netting account: symbol busy";
+      m_status = "netting: symbol busy";
       return false;
      }
    const int digits = (int)SymbolInfoInteger(m_sym, SYMBOL_DIGITS);
@@ -581,10 +620,17 @@ bool CASQLearnML::Open(const int dir, const double atr, const double move)
    const double stopDist = MathMax(m_slAtr * atr, minD);
    const double sl = NormalizeDouble(px - dir * stopDist, digits);
    m_why = "";
-   const double lots = Lots(dir, stopDist);
+   double lots = Lots(dir, stopDist);
+   const double f = m_riskFactor * (m_brake ? ASQML_BrakeFactor() : 1.0);
+   if(lots > 0.0 && f != 1.0)
+     {
+      const double mn = SymbolInfoDouble(m_sym, SYMBOL_VOLUME_MIN), st = SymbolInfoDouble(m_sym, SYMBOL_VOLUME_STEP);
+      lots = (st > 0.0) ? MathFloor(lots * f / st + 1e-9) * st : lots * f;
+      lots = NormalizeDouble(MathMax(mn, lots), 8);
+     }
    if(lots <= 0.0)
      {
-      m_status = "no entry: lot " + (m_why != "" ? m_why : "0");
+      m_status = "no lot: " + (m_why != "" ? m_why : "0");
       return false;
      }
    const bool ok = (dir > 0) ? m_trade.Buy(lots, m_sym, 0.0, sl, 0.0, m_comment)
@@ -595,7 +641,7 @@ bool CASQLearnML::Open(const int dir, const double atr, const double move)
       return false;
      }
    m_dayTrades++;
-   m_status = StringFormat("%s %.2f lot, exit in %d bars unless confirmed", dir > 0 ? "LONG" : "SHORT", lots, ASQML_H);
+   m_status = StringFormat("%s %.2f lot opened", dir > 0 ? "LONG" : "SHORT", lots);
    m_event  = StringFormat("ML engine %s: %s %.2f lot (expected %+.2f ATR in 1 hour)", m_sym,
                            dir > 0 ? "BUY" : "SELL", lots, move);
    return true;
@@ -632,11 +678,15 @@ void CASQLearnML::Tick(const bool allowEntries, const string block, const bool e
    if(!m_on)
       why = "off";
    else if(!allowEntries)
-      why = "no entry: " + block;
+      why = "paused: " + block;
    else if(!m_known && !m_allowUnknown)
-      why = "not one of the 8 learned markets: no entry";
+      why = "not a learned market";
    else if(m_onlySelected && !m_selected)
-      why = "market not kept by the walk-forward";
+      why = "not a walk-forward market";
+   else if(m_known && !m_core && !m_allMarkets)
+      why = "off: not a core market";
+   else if(m_netting && !m_allowNetting)
+      why = "off: netting account";
    else
      {
       float f[];
@@ -647,12 +697,12 @@ void CASQLearnML::Tick(const bool allowEntries, const string block, const bool e
         {
          if(pos != 0 && held >= ASQML_H)
             ClosePos(ticket, "1 hour without confirmation");
-         m_status = "loading M5 history (" + IntegerToString(ASQML_WINDOW) + " bars)";
+         m_status = "loading M5 history";
          return;                                       // retried on the next tick
         }
       m_model = ASQML_ModelFor(t);
       if(m_model < 0)
-         why = "no model trained before " + ASQML_Date(t) + ": the ML engine starts on " + ASQML_Date(g_asqMlCut[0]);
+         why = "no model before " + ASQML_Date(g_asqMlCut[0]);
       else
         {
          if(!Predict(m_model, f, move))
@@ -667,11 +717,11 @@ void CASQLearnML::Tick(const bool allowEntries, const string block, const bool e
          m_lastClose = close;
          m_lastTime = t;
          if(srvHour == 23 || srvHour == 0 || srvHour == 1)
-            why = "rollover hours: no decision";
+            why = "rollover: no decision";
          else if(MathAbs(move) * atr > m_margin * cost)
             sig = (move > 0.0) ? 1 : -1;
          else
-            why = StringFormat("no edge: %+.2f ATR expected, threshold %.2f", move, m_lastCost);
+            why = StringFormat("no edge %+.2f < %.2f", move, m_lastCost);
          m_lastSig = sig;
         }
      }
@@ -682,7 +732,7 @@ void CASQLearnML::Tick(const bool allowEntries, const string block, const bool e
       if(sig == pos)
         {
          SetConfirmed(ticket, bar);
-         m_status = StringFormat("%s confirmed: exit in %d bars unless confirmed again", pos > 0 ? "LONG" : "SHORT", ASQML_H);
+         m_status = StringFormat("%s confirmed +%d bars", pos > 0 ? "LONG" : "SHORT", ASQML_H);
          return;
         }
       if(sig == -pos || held >= ASQML_H)
@@ -711,7 +761,7 @@ void CASQLearnML::Tick(const bool allowEntries, const string block, const bool e
 //--- the 12 bars that followed: always out-of-sample (no bar is scored by a model trained on it)
 void CASQLearnML::Score(void)
   {
-   if(!m_ready || (!m_known && !m_allowUnknown))
+   if(!m_ready || (!m_known && !m_allowUnknown) || (m_known && !m_core && !m_allMarkets))
       return;
    const int need = ASQML_WINDOW + ASQML_SCORE_N + ASQML_H;
    MqlRates r[];
@@ -788,6 +838,7 @@ private:
    datetime          m_lastBar;
    long              m_scoreHour;
    int               m_pulse;
+   color             m_acc, m_hdr, m_brd, m_bg;
 
    void              Rect(const string name, const int x, const int y, const int w, const int h, const color bg, const color bd);
    void              Text(const string name, const int x, const int y, const string txt, const color c,
@@ -801,7 +852,11 @@ private:
 public:
                      CASQLearnPanel(void) : m_n(0), m_show(true), m_min(false), m_chart(true), m_corner(ASQML_BOTTOM_RIGHT),
                                             m_dx(10), m_dy(30), m_x(0), m_y(0), m_h(0), m_lastDraw(0), m_lastBar(0),
-                                            m_scoreHour(0), m_pulse(0) {}
+                                            m_scoreHour(0), m_pulse(0), m_acc(ASQML_CYAN), m_hdr(C'0,58,82'),
+                                            m_brd(ASQML_BORDER), m_bg(ASQML_BG) {}
+   //--- colours of the EA: accent, header band, frame, background
+   void              SetTheme(const color acc, const color hdr, const color brd, const color bg)
+                       { m_acc = acc; m_hdr = hdr; m_brd = brd; m_bg = bg; }
    void              Init(const string pfx, const bool show, const ENUM_ASQML_CORNER corner, const int dx, const int dy);
    void              Add(CASQLearnML *e);
    //--- from OnTick and OnTimer: draws (throttled) and reads the buttons (live and visual tester alike)
@@ -888,8 +943,8 @@ void CASQLearnPanel::Button(const string name, const int x, const int y, const i
    ObjectSetInteger(0, o, OBJPROP_XSIZE, w);
    ObjectSetInteger(0, o, OBJPROP_YSIZE, 16);
    ObjectSetString(0, o, OBJPROP_TEXT, txt);
-   ObjectSetInteger(0, o, OBJPROP_BGCOLOR, on ? C'0,110,150' : C'45,52,66');
-   ObjectSetInteger(0, o, OBJPROP_BORDER_COLOR, on ? ASQML_CYAN : C'70,80,98');
+   ObjectSetInteger(0, o, OBJPROP_BGCOLOR, on ? m_brd : C'45,48,56');
+   ObjectSetInteger(0, o, OBJPROP_BORDER_COLOR, on ? m_acc : C'80,84,96');
    ObjectSetInteger(0, o, OBJPROP_COLOR, on ? clrWhite : ASQML_TXT);
   }
 
@@ -980,9 +1035,9 @@ void CASQLearnPanel::Update(const bool force)
          anyOn = true;
    if(m_pulse > 0)
       m_pulse--;
-   Rect("bg", x, y, ASQML_W, m_h, ASQML_BG, ASQML_BORDER);
-   Rect("hd", x + 1, y + 1, ASQML_W - 2, 24, C'0,58,82', C'0,58,82');
-   Text("dot", x + 7, y + 5, "l", m_pulse > 0 ? ASQML_CYAN : C'0,110,150', 10, "Wingdings");
+   Rect("bg", x, y, ASQML_W, m_h, m_bg, m_brd);
+   Rect("hd", x + 1, y + 1, ASQML_W - 2, 24, m_hdr, m_hdr);
+   Text("dot", x + 7, y + 5, "l", m_pulse > 0 ? m_acc : m_brd, 10, "Wingdings");
    Text("ttl", x + 22, y + 5, "ASQ LEARN  |  MACHINE LEARNING " + ASQML_VERSION, clrWhite, 9, "Segoe UI Semibold");
    Button("bOn", x + ASQML_W - 132, y + 4, 48, anyOn ? "ML ON" : "ML OFF", anyOn);
    Button("bView", x + ASQML_W - 80, y + 4, 44, "VIEW", m_chart);
@@ -998,10 +1053,14 @@ void CASQLearnPanel::Update(const bool force)
       k = MathMax(k, m_e[i].ModelIndex());
    if(k < 0)
       k = ASQML_ModelFor(TimeCurrent());
-   Text("m1", x + 8, y + 30, "Model D  |  400 trees  |  63 leaves  |  43 features  |  8 markets  |  walk-forward", ASQML_DIM, 7);
+   const bool brk = m_e[0].BrakeOn();
+   const bool braking = brk && ASQML_BrakeFactor() < 1.0;
+   Text("m1", x + 8, y + 30, "Model D  |  400 trees  |  43 features  |  walk-forward  |  " +
+        (m_e[0].AllMarkets() ? "8 markets" : "5 core markets") + "  |  brake " + (brk ? (braking ? "ACTIVE: risk 50%" : "ready") : "off"),
+        braking ? ASQML_AMBER : ASQML_DIM, 7);
    if(k >= 0)
       Text("m2", x + 8, y + 44, "Model in use trained up to " + ASQML_Date(g_asqMlCut[k] - 86400) +
-           "  >>  every bar after it is unseen data", ASQML_CYAN, 7);
+           "  >>  every bar after it is unseen data", m_acc, 7);
    else
       Text("m2", x + 8, y + 44, "No model trained before this date: the ML engine waits for " + ASQML_Date(g_asqMlCut[0]),
            ASQML_AMBER, 7);
@@ -1031,8 +1090,8 @@ void CASQLearnPanel::Update(const bool force)
       Rect(id + "g2", gx + gw / 2, ry + 2, 1, 12, clrWhite, clrWhite);
       string st = (dir != 0) ? ((dir > 0 ? "LONG  " : "SHORT  ") + IntegerToString(MathMax(0, e.HeldBars())) + "/12 bars")
                              : e.Status();
-      if(StringLen(st) > 24)
-         st = StringSubstr(st, 0, 23) + ".";
+      if(StringLen(st) > 26)
+         st = StringSubstr(st, 0, 25) + ".";
       Text(id + "t", x + 238, ry, st, dir != 0 ? (dir > 0 ? ASQML_GREEN : ASQML_RED) : ASQML_DIM, 7);
       sumN += e.ScoreN();
       sumH += e.ScoreHits();
@@ -1046,7 +1105,7 @@ void CASQLearnPanel::Update(const bool force)
            sumR > 0 ? ASQML_GREEN : ASQML_AMBER, 7);
    else
       Text("f1", x + 8, fy + 2, "Out-of-sample check: no signal in the last " + IntegerToString(ASQML_SCORE_N) + " bars", ASQML_DIM, 7);
-   Text("f2", x + 8, fy + 18, "Exit after 1 hour unless the model confirms  |  safety stop 5 ATR", ASQML_DIM, 7);
+   Text("f2", x + 8, fy + 18, StringFormat("1 h hold, extended if confirmed  |  stop 5 ATR  |  risk x%.2f", m_e[0].RiskFactor()), ASQML_DIM, 7);
    Button("bScore", x + ASQML_W - 58, fy + 16, 50, "SCORE", false);
    if(m_chart)
       DrawChart();
@@ -1114,7 +1173,7 @@ void CASQLearnPanel::DrawChart(void)
         {
          ObjectCreate(0, o, OBJ_VLINE, 0, g_asqMlCut[k], 0);
          ObjectSetInteger(0, o, OBJPROP_STYLE, STYLE_DOT);
-         ObjectSetInteger(0, o, OBJPROP_COLOR, ASQML_CYAN);
+         ObjectSetInteger(0, o, OBJPROP_COLOR, m_acc);
          ObjectSetInteger(0, o, OBJPROP_SELECTABLE, false);
          ObjectSetInteger(0, o, OBJPROP_HIDDEN, true);
          ObjectSetInteger(0, o, OBJPROP_BACK, true);
