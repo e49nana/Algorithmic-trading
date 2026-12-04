@@ -143,3 +143,18 @@ Even the setting chosen after seeing every year (pure overfit) stays near zero f
 **Walk-forward model set** (`gbm5_models.py`). The EAs used one model trained up to 30 Nov 2026: a customer backtest of any earlier year was traded by a model that had learned it, so the curve was better than what live trading can deliver. The EAs now carry ten rung-D models, one per 2-year block from 2007, each trained only on labels that ended before 1 January of its first year, with the calibration slope of the walk-forward predictions made before that date (0.38 to 0.46), plus the final model. On every bar the engine uses the newest model whose training ended before the bar: a Strategy Tester run is out-of-sample year by year, live trading uses the final model, and the code is the same in both. Each exported model reproduces the research predictions of its block (largest difference 0.014 in ATR units). The ten models weigh 18.8 MB (not in git); each compiled EA grows to about 6 MB.
 
 **In the EAs** (`ASQ_LearnML.mqh` v5): the extend exit, the per-market margins, the model set, and a Machine Learning panel shared by Pro, Prime, AnaCristina and Quant Valencia Gold: model in use and the date its training ended, one row per symbol (expected move, gauge of the move against the entry threshold, state), an out-of-sample check of the last 300 bars (signals scored on the move that followed, each with the model valid at its bar), buttons ML ON/OFF, VIEW (chart drawings), SCORE and minimise, read by polling so they work in the visual Strategy Tester too. On the chart: the expected path of the next hour against the no-trade zone, and a dotted line where the training of the model in use ended.
+
+## The ML engine as a co-pilot of the classic engines (4 Dec 2026)
+
+**Question.** In a backtest most trades come from the ML engine. On XAUUSD (real costs) it takes 465 to 3 702 trades a year from 2020 against about 190 for the US-Open Range engine and 1 100 to 1 600 for the Scalp Engine; in 2026 it is 3 702 against 172 and 1 463. Pro, AnaCristina and Valencia count only their own magic number for their position limits, so the classic engines are never blocked by an ML position; they are only outnumbered. Prime was the exception: its ML positions counted in the 2 % portfolio risk cap and could starve the other engines (fixed in Prime 2.2: the ML engine has its own budget, 1 % by default, and at most half of the maximum positions).
+
+**Test** (`ml_copilot.py`). Can the forecast filter the entries of the SafeScalperPro 4.2 engines (replicas of `confirm_filter.py`, XAUUSD M5) instead of only trading on its own? The forecast is the walk-forward prediction used by the EAs, known at the close of the bar before the classic entry. Rules fixed before the run, no parameter fitted; choice on 2009-2018, test 2019-2026.
+
+| Rule | Validation 2009-2018 | Test 2019-2026 |
+|---|---|---|
+| none (every classic trade) | -154.0 R (2/10 years, 5 531 trades) | -175.6 R (2/8, 12 050) |
+| veto_strong (skip when the forecast points the other way with edge >= 1) | -132.6 R (2/10, 5 242) | -178.5 R (2/8, 11 078) |
+| veto_any (skip when the forecast points the other way) | +30.8 R (5/10, 2 226) | +45.7 R (4/8, 6 244) |
+| **confirm (keep only when the forecast agrees with edge >= 0.5)** | **+76.9 R (8/10, 475)** | **+113.4 R (5/8, 2 591)** |
+
+By engine with the chosen rule: US-Open +7.0 R / +12.0 R, Scalp +69.9 R / +101.5 R (validation / test). The classic engines become positive in both windows, at the price of far fewer trades (9 % of the classic trades kept in validation, 21 % in test). This is measured on the two Pro engines only: the strategies of Valencia, AnaCristina and the Prime classic engine have no replica, so the rule is not validated for them.
