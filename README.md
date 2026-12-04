@@ -81,7 +81,7 @@ The `mql5/` folder mirrors the terminal's own `MQL5` folder, so every `#include`
 | `AlgoSphere/Learn/ASQ_Learn_Model.mqh` | ASQ Learn: ridge regression from running sums, model save/load, model export as MQL5 code. |
 | `AlgoSphere/Learn/ASQ_Learn_Engine.mqh` | ASQ Learn: anchored yearly walk-forward with nested model selection among 96 candidates, holdout, reports. |
 | `AlgoSphere/Learn/ASQ_Learn_Agent.mqh` | ASQ Learn: what an EA uses, `Direction()` once per bar, from a file, a compiled model or self-learning. |
-| `AlgoSphere/Learn/ASQ_LearnML.mqh` | ASQ Learn ML engine shared by the product EAs (Pro 4.3, Prime 2.3): the rung-D model of `ASQ_Learn3` (ONNX, embedded from `ASQ_Learn4_D.onnx`, built by `python/research/gbm4_final.py`, kept out of git) as a class with its own magic, one position per symbol, exit after 12 M5 bars, safety stop at 5 x ATR, lot from a virtual `Lots()` the EA overrides with its own risk engine. Same research caveat as `ASQ_Learn3`. |
+| `AlgoSphere/Learn/ASQ_LearnML.mqh` | ASQ Learn ML engine shared by the product EAs (Pro 4.2, Prime 2.2, AnaCristina 4.6, Quant Valencia Gold 1.14): the rung-D model of `ASQ_Learn3` (ONNX, embedded from `ASQ_Learn4_D.onnx`, built by `python/research/gbm4_final.py`, kept out of git) as a class with its own magic, one position per symbol, exit after 12 M5 bars, safety stop at 5 x ATR, lot from a virtual `Lots()` the EA overrides with its own risk engine. Same research caveat as `ASQ_Learn3`. |
 | `ASQSafeScalping/ASQCore.mqh` | Safe Scalping: enums, structs, logging, utilities. |
 | `ASQSafeScalping/ASQStrategy.mqh` | Safe Scalping: 7-condition signal engine. |
 | `ASQSafeScalping/ASQTrading.mqh` | Safe Scalping: execution, risk, break-even, trailing, partial close, peak drawdown. |

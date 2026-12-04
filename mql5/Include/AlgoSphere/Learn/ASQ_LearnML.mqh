@@ -15,7 +15,9 @@
 //|    + commission, never below the floor of the market;            |
 //|  - no entry from 23:00 to 01:59 server time (rollover spreads);  |
 //|  - exit after 12 M5 bars (1 hour), safety stop at 5 x ATR;       |
-//|  - one position per symbol, own magic number.                    |
+//|  - one position per symbol, own magic number;                    |
+//|  - other symbols than the 8 learned markets: no entry unless     |
+//|    SetAllowUnknown(true) (never tested).                          |
 //|  Settings chosen on 2009-2018, tested on 2019-2026: +263 R with  |
 //|  the spread only, -635 R with 7 points of commission per trade.  |
 //+------------------------------------------------------------------+
@@ -121,6 +123,8 @@ protected:
    bool              m_ready;
    bool              m_selected;
    bool              m_onlySelected;
+   bool              m_known;            // one of the 8 markets the model learned
+   bool              m_allowUnknown;     // trade other symbols too (never tested)
    bool              m_netting;
    double            m_floorPts;
    double            m_commPts;
@@ -146,6 +150,7 @@ protected:
 
 public:
                      CASQLearnML(void) : m_magic(0), m_on(false), m_ready(false), m_selected(false), m_onlySelected(false),
+                                         m_known(false), m_allowUnknown(false),
                                          m_netting(false), m_floorPts(0), m_commPts(7), m_slAtr(5), m_riskPct(0.5),
                                          m_fixedLot(0.01), m_lastBar(0), m_lastMove(0), m_lastCost(0), m_dayTrades(0), m_day(0) {}
    bool              Init(const string sym, const ulong magic, const bool enabled, const double commissionPts,
@@ -160,6 +165,8 @@ public:
    bool              Ready(void)          const { return m_ready; }
    bool              Enabled(void)        const { return m_ready && m_on; }
    void              SetEnabled(const bool on)  { m_on = on; }
+   void              SetAllowUnknown(const bool on) { m_allowUnknown = on; }
+   bool              KnownMarket(void)    const { return m_known; }
    string            Symbol(void)         const { return m_sym; }
    ulong             Magic(void)          const { return m_magic; }
    bool              SelectedMarket(void) const { return m_selected; }
@@ -186,7 +193,8 @@ bool CASQLearnML::Init(const string sym, const ulong magic, const bool enabled, 
    m_comment      = comment;
    m_lastBar      = 0;
    const string base = ASQML_Base(sym);
-   m_selected     = (base != "" && ASQML_Selected(base));
+   m_known        = (base != "");
+   m_selected     = (m_known && ASQML_Selected(base));
    m_floorPts     = (floorPts >= 0.0) ? floorPts : ASQML_FloorPts(base);
    m_netting      = (AccountInfoInteger(ACCOUNT_MARGIN_MODE) != ACCOUNT_MARGIN_MODE_RETAIL_HEDGING);
    m_status       = enabled ? "waiting for the next M5 bar" : "off";
@@ -414,6 +422,12 @@ void CASQLearnML::Tick(const bool allowEntries, const string block, const bool e
      {
       m_lastBar = bar;
       m_status = "no entry: " + block;
+      return;
+     }
+   if(!m_known && !m_allowUnknown)
+     {
+      m_lastBar = bar;
+      m_status = "not one of the 8 learned markets: no entry";
       return;
      }
    //--- 2. decision on the last closed bar
