@@ -158,3 +158,16 @@ Even the setting chosen after seeing every year (pure overfit) stays near zero f
 | **confirm (keep only when the forecast agrees with edge >= 0.5)** | **+76.9 R (8/10, 475)** | **+113.4 R (5/8, 2 591)** |
 
 By engine with the chosen rule: US-Open +7.0 R / +12.0 R, Scalp +69.9 R / +101.5 R (validation / test). The classic engines become positive in both windows, at the price of far fewer trades (9 % of the classic trades kept in validation, 21 % in test). This is measured on the two Pro engines only: the strategies of Valencia, AnaCristina and the Prime classic engine have no replica, so the rule is not validated for them.
+
+**Trade count against curve quality** (`ml_balance.py`, XAUUSD, 0.5 % risk per classic trade, ML at 0.5 % x 0.5 at its 5-ATR stop, returns added without compounding). "Tester" = the spread only, as the MT5 Strategy Tester charges it on an account without commission; "real" = what live trading pays.
+
+| Setting, 2015-2026 | Trades / year | Tester: return, max DD, positive years | Real: return, max DD, positive years | ML share |
+|---|---|---|---|---|
+| classic engines alone | 1 079 | +63 %, 54 %, 7/12 | -119 %, 190 %, 2/12 | 0 % |
+| ML engine alone | 799 | +12 %, 11 %, 8/12 | -19 %, 24 %, 3/12 | 100 % |
+| both, nothing filtered (today) | 1 879 | +75 %, 57 %, 7/12 | -138 %, 202 %, 2/12 | 43 % |
+| ML + classic not contradicted | 1 353 | +118 %, 43 %, 8/12 | -7 %, 68 %, 5/12 | 59 % |
+| **ML + classic confirmed** | **1 017** | **+100 %, 33 %, 10/12** | **+42 %, 38 %, 9/12** | 79 % |
+| classic confirmed, no ML trade | 218 | +88 %, 24 %, 10/12 | +61 %, 27 %, 9/12 | 0 % |
+
+ML + confirmed classic trades is the only setting that keeps about four trades a day and stays positive with real costs; in 2009-2018 it is positive every year with both cost models.
