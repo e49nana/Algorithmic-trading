@@ -1,0 +1,62 @@
+[
+ {
+  "cut": 2007,
+  "slope": 0.41635431973701925,
+  "file": "ASQ_LearnWF_2007.onnx",
+  "research_max_diff": 9.5367431640625e-07
+ },
+ {
+  "cut": 2009,
+  "slope": 0.46472163175800635,
+  "file": "ASQ_LearnWF_2009.onnx",
+  "research_max_diff": 9.5367431640625e-07
+ },
+ {
+  "cut": 2011,
+  "slope": 0.4501991382452356,
+  "file": "ASQ_LearnWF_2011.onnx",
+  "research_max_diff": 0.006273239850997925
+ },
+ {
+  "cut": 2013,
+  "slope": 0.4295600881427036,
+  "file": "ASQ_LearnWF_2013.onnx",
+  "research_max_diff": 1.1920928955078125e-06
+ },
+ {
+  "cut": 2015,
+  "slope": 0.4089381685886333,
+  "file": "ASQ_LearnWF_2015.onnx",
+  "research_max_diff": 8.344650268554688e-07
+ },
+ {
+  "cut": 2017,
+  "slope": 0.41400642114900393,
+  "file": "ASQ_LearnWF_2017.onnx",
+  "research_max_diff": 1.3113021850585938e-06
+ },
+ {
+  "cut": 2019,
+  "slope": 0.42115501946312933,
+  "file": "ASQ_LearnWF_2019.onnx",
+  "research_max_diff": 1.0132789611816406e-06
+ },
+ {
+  "cut": 2021,
+  "slope": 0.41393260830302125,
+  "file": "ASQ_LearnWF_2021.onnx",
+  "research_max_diff": 0.014295853674411774
+ },
+ {
+  "cut": 2023,
+  "slope": 0.40093342037871993,
+  "file": "ASQ_LearnWF_2023.onnx",
+  "research_max_diff": 0.010330863296985626
+ },
+ {
+  "cut": 2025,
+  "slope": 0.3827069755769735,
+  "file": "ASQ_LearnWF_2025.onnx",
+  "research_max_diff": 9.5367431640625e-07
+ }
+]

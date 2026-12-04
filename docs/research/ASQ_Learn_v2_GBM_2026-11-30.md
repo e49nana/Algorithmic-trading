@@ -115,3 +115,31 @@ The in-sample result keeps rising with the depth; out of sample every depth stay
 | Scalp (48 settings, spread + 7 points) | +82 R / -172 R | +84 R (8/10) / -16 R (2/8) | RSI(2) 5/95, Bollinger 2.0, SL 1.5/2 ATR, 12/24 bars, US session only |
 
 Even the setting chosen after seeing every year (pure overfit) stays near zero for the US-Open engine (-161 R / +6 R). The walk-forward scalp setting cuts the 2019-2026 loss from -172 R to -16 R.
+
+## v5: trading rules re-tuned and a walk-forward model set inside the EAs (4 Dec 2026)
+
+**Rules** (`gbm5.py`), on the walk-forward predictions of rung D, choice on 2009-2018, test 2019-2026. Two exits were compared: "fixed" (out after 12 bars, v4) and "extend" (a new signal in the same direction pushes the exit 12 bars further, a signal in the other direction closes and reverses). The entry margin was then chosen per market among 1.0, 1.25, 1.5, 2.0 and 3.0 times the cost. Costs: "real" = max(floor, spread paid + 7 points); "tester" = the spread only.
+
+| Exit, margin for all | Validation 2009-2018 (real costs) |
+|---|---|
+| fixed, 1.25 | +1224 R |
+| **extend, 1.25** | **+1456 R** |
+| extend, 1.0 | +1445 R |
+
+| Market | Margin | Test 2019-2026, v4 (real) | Test v5 (real) | Test v5 (tester) | Tester 2015-2026, 0.5 % risk | Max DD |
+|---|---|---|---|---|---|---|
+| XAUUSD | 1.0 | -534 R | -363 R | +225 R | +18.5 % | 19.9 % |
+| XAGUSD | 1.0 | -87 R | -172 R | -154 R | -26.1 % | 33.2 % |
+| EURUSD | 1.25 | +129 R | +179 R | +328 R | +97.7 % | 8.0 % |
+| GBPUSD | 1.25 | -56 R | -60 R | +80 R | +30.1 % | 9.0 % |
+| USDJPY | 1.25 | +336 R | +306 R | +465 R | +77.4 % | 6.5 % |
+| USDCHF | 1.25 | +8 R | +6 R | +35 R | +9.7 % | 3.5 % |
+| USDCAD | 1.25 | -53 R | -58 R | -9 R | +17.9 % | 12.1 % |
+| NZDUSD | 1.0 | -22 R | -47 R | -21 R | +3.0 % | 5.8 % |
+| **Portfolio** | | **-278 R** | **-209 R** | **+950 R** | | |
+
+(The v4 figure is recomputed here with the safety stop and bid/ask costs of the EA; `gbm4.py` reported -635 R without them.)
+
+**Walk-forward model set** (`gbm5_models.py`). The EAs used one model trained up to 30 Nov 2026: a customer backtest of any earlier year was traded by a model that had learned it, so the curve was better than what live trading can deliver. The EAs now carry ten rung-D models, one per 2-year block from 2007, each trained only on labels that ended before 1 January of its first year, with the calibration slope of the walk-forward predictions made before that date (0.38 to 0.46), plus the final model. On every bar the engine uses the newest model whose training ended before the bar: a Strategy Tester run is out-of-sample year by year, live trading uses the final model, and the code is the same in both. Each exported model reproduces the research predictions of its block (largest difference 0.014 in ATR units). The ten models weigh 18.8 MB (not in git); each compiled EA grows to about 6 MB.
+
+**In the EAs** (`ASQ_LearnML.mqh` v5): the extend exit, the per-market margins, the model set, and a Machine Learning panel shared by Pro, Prime, AnaCristina and Quant Valencia Gold: model in use and the date its training ended, one row per symbol (expected move, gauge of the move against the entry threshold, state), an out-of-sample check of the last 300 bars (signals scored on the move that followed, each with the model valid at its bar), buttons ML ON/OFF, VIEW (chart drawings), SCORE and minimise, read by polling so they work in the visual Strategy Tester too. On the chart: the expected path of the next hour against the no-trade zone, and a dotted line where the training of the model in use ended.
