@@ -2,6 +2,15 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Each product keeps its own version in `#property version`; this file records repository-level changes.
 
+## 2026-12-07 — Presentation and contribution guide
+
+### Changed
+- README: the introduction now says which problem the repository addresses (everything around a trading signal: risk, prop-firm rules, news, costs, walk-forward testing), followed by six highlights and two screenshots. Platform badges added. The screenshot section shows the other panels instead of repeating the two at the top. The overview table counted 4 Expert Advisors instead of 6.
+
+### Added
+- `CONTRIBUTING.md`: how to report a bug or propose a tool, the layout rules enforced by `tools/check_repo.py`, the local checks and what a pull request needs.
+- Feature request form in `.github/ISSUE_TEMPLATE/`, next to the bug report form.
+
 ## 2026-11-30 — ASQ Learn MT5 package
 
 ### Added

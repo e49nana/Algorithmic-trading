@@ -1,0 +1,34 @@
+name: Feature request
+description: An idea for a free tool, or a change to an existing one
+labels: [enhancement]
+body:
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      options: [MetaTrader 5, NinjaTrader 8, Python, Documentation]
+    validations:
+      required: true
+  - type: input
+    id: product
+    attributes:
+      label: Tool concerned
+      description: e.g. "ASQ PropGuard", or "new tool"
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem would it solve?
+      description: Describe the situation in your trading or research where the current tools fall short.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What you would like
+      description: Inputs, panel, alerts, outputs. Screenshots or sketches help.
+  - type: checkboxes
+    id: contribute
+    attributes:
+      label: Contribution
+      options:
+        - label: I would like to open a pull request for this myself

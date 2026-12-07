@@ -2,14 +2,33 @@
 
 [![CI](https://github.com/e49nana/algorithmic-trading/actions/workflows/ci.yml/badge.svg)](https://github.com/e49nana/algorithmic-trading/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+![MetaTrader 5](https://img.shields.io/badge/MetaTrader_5-MQL5-1f6feb)
+![NinjaTrader 8](https://img.shields.io/badge/NinjaTrader_8-C%23-6e40c9)
+![Python](https://img.shields.io/badge/Python-3.10%2B-3776ab)
 
-Free trading tools for **MetaTrader 5** and **NinjaTrader 8**: a scalping EA with its presets and Monte Carlo report, a walk-forward learning engine, prop-firm and risk utilities, reusable MQL5 libraries, Smart Money Concepts indicators for NinjaTrader, and a tested Python Monte Carlo module.
+**Open-source tools for MetaTrader 5 and NinjaTrader 8 that handle everything around a trading signal: risk, prop-firm rules, news, costs and walk-forward testing.**
+
+Most of the work in an automated strategy is not the entry signal. It is the lot size, the drawdown limits, the rules of a prop-firm challenge, the news calendar, the spread and commission, and a backtest that never sees the future. This repository holds the programs that take care of those parts, with their source, their tests and the research behind them, including the results that came out negative.
+
+**Highlights**
+
+- **Walk-forward learning engine for MQL5 (ASQ Learn).** Every year is traded by a model fitted on earlier years only. The engine is checked against a Python reference and by a self-test that runs inside MetaTrader.
+- **Prop-firm and risk tools.** Challenge monitor (daily and maximum drawdown, target, deadline), drag-and-drop R:R planner, risk-based lot sizing, anti-tilt engine, economic-news filter.
+- **Scalping EA for XAUUSD M5 (ASQ Safe Scalping).** Presets and a Monte Carlo report included. No martingale, grid or hedging.
+- **Smart Money Concepts for NinjaTrader 8.** 10 indicators (order blocks, fair value gaps, CHoCH, liquidity) and 5 strategies.
+- **Python Monte Carlo module.** Drawdown distributions, risk of ruin, Value at Risk; vectorised with NumPy and reproducible.
+- **Research and checks in the open.** M5 studies from 2001 to 2026 after spread and commission, negative results included. CI checks every pull request: layout, includes, secrets and 42 Python tests.
+
+<p align="center">
+<img src="docs/images/ASQ_CommandDesk_Dashboard.png" width="48%" alt="ASQ CommandDesk: one-click orders, staged take-profits and live metrics"/>
+<img src="docs/images/ASQ_PropGuard_Screenshot.png" width="48%" alt="ASQ PropGuard: prop-firm challenge monitor"/>
+</p>
 
 Everything here is the free, open-source side of [AlgoSphere Quant](https://www.mql5.com/en/users/robin2.0). Paid products are sold on the MQL5 Market and their source is not in this repository.
 
 | Area | Content | Folder |
 |---|---|---|
-| MetaTrader 5 | 4 Expert Advisors, 3 example EAs, 3 indicators, 4 scripts, 10 include libraries, a learning engine (6 modules), 5 presets | [`mql5/`](mql5) |
+| MetaTrader 5 | 6 Expert Advisors, 3 example EAs, 3 indicators, 4 scripts, 10 include libraries, a learning engine (6 modules), 5 presets | [`mql5/`](mql5) |
 | NinjaTrader 8 | 10 indicators, 5 strategies | [`ninjatrader/`](ninjatrader) |
 | Python | Monte Carlo simulations for trading and risk, reference implementation of the ASQ Learn engine, 42 tests | [`python/`](python) |
 | Docs | Risk framework, product pages, Monte Carlo report | [`docs/`](docs) |
@@ -34,7 +53,7 @@ The `mql5/` folder mirrors the terminal's own `MQL5` folder, so every `#include`
 | Program | What it does | Docs |
 |---|---|---|
 | `ASQ_SafeScalping.mq5` | Breakout scalping EA for XAUUSD M5: EMA 50/200 trend, RSI, breakout, optional H1 confirmation, trailing, partial close at TP1, daily trade cap, peak drawdown stop. No martingale, grid or hedging. Uses `Include/ASQSafeScalping/`. | [product page](docs/products/ASQ_SafeScalping.md) · [Monte Carlo report](docs/reports/ASQ_SafeScalping_MonteCarlo_XAUUSD_M5.html) |
-| `ASQ_CommandDesk.mq5` | Command center for manual traders: one-click orders, hotkeys (B/S/X/R), staged multi-TP, adaptive trailing, drawdown guard, live R:R and metrics. | [screenshots](#screenshots) |
+| `ASQ_CommandDesk.mq5` | Command center for manual traders: one-click orders, hotkeys (B/S/X/R), staged multi-TP, adaptive trailing, drawdown guard, live R:R and metrics. | [screenshot](docs/images/ASQ_CommandDesk_Dashboard.png) · [how it works](docs/images/ASQ_CommandDesk_HowItWorks.png) |
 | `ASQ_EquityCurve.mq5` | Live equity and balance curve on the chart: 4 display modes, drawdown, high-water mark, daily P&L, profit factor, streaks. | [screenshot](docs/images/ASQ_EquityCurve_Panel.png) |
 | `ASQ_LearnTrader.mq5` | Trades the ASQ Learn model, one decision per bar. FILE mode loads the model saved by `ASQ_LearnLab` (`test` for the holdout backtest, `live` to trade); SELF mode learns inside the EA and relearns every N months, a true walk-forward in the Strategy Tester. | [product page](docs/products/ASQ_Learn.md) |
 | `ASQ_Learn3.mq5` (folder `ASQ_Learn3/`) | ASQ Learn v3, research EA: a gradient-boosting model learned on the M5 history of 8 markets (2001-2026), embedded as ONNX, 43 causal features, predicts the move of the next hour. Enters when the expected move exceeds spread and commission, no entry from 23:00 to 01:59 server time (rollover), holds 12 bars, one position per symbol, lot sized at 0.5 % risk at the safety stop. The research behind it finds no edge after real retail costs: for study in the Strategy Tester, not for live trading. | [research](docs/research/ASQ_Learn_v2_GBM_2026-11-30.md) |
@@ -93,12 +112,12 @@ The production preset for XAUUSD M5 and the four `.set` files of the optimisatio
 ### Screenshots
 
 <p align="center">
-<img src="docs/images/ASQ_CommandDesk_Dashboard.png" width="48%" alt="ASQ CommandDesk"/>
-<img src="docs/images/ASQ_PropGuard_Screenshot.png" width="48%" alt="ASQ PropGuard"/>
-</p>
-<p align="center">
 <img src="docs/images/ASQ_NewsFilter_Dashboard.png" width="48%" alt="ASQ NewsFilter demo"/>
 <img src="docs/images/ASQ_RecoveryEngine_Dashboard.png" width="48%" alt="ASQ RecoveryEngine demo"/>
+</p>
+<p align="center">
+<img src="docs/images/ASQ_EquityCurve_Panel.png" width="48%" alt="ASQ EquityCurve panel"/>
+<img src="docs/images/ASQ_RiskReward_Screenshot.png" width="48%" alt="ASQ RiskReward planner"/>
 </p>
 
 More in [`docs/images/`](docs/images).
@@ -182,7 +201,8 @@ algorithmic-trading/
 ├── python/                  # monte_carlo.py + tests/
 ├── docs/                    # risk/, products/, reports/, images/
 ├── tools/check_repo.py      # repository checks, run by CI
-└── .github/                 # CI workflow, PR and issue templates
+├── .github/                 # CI workflow, PR and issue templates
+└── CHANGELOG.md, CONTRIBUTING.md, SECURITY.md
 ```
 
 ## Quality gates
@@ -207,6 +227,10 @@ MetaEditor and NinjaScript compilation are not automated (Windows-only tools): c
 ## Known issues
 
 - **`ASQ_PropGuard` auto-close does not run.** It is an indicator, and MetaTrader refuses trade functions inside indicators (error 4014), so its `PositionClose()` calls fail. Monitoring and alerts work; closing positions automatically needs the protection moved to an Expert Advisor. Tracked in `KNOWN_ISSUES` of `tools/check_repo.py`.
+
+## Contributing
+
+Bug reports, fixes and new tools are welcome. [`CONTRIBUTING.md`](CONTRIBUTING.md) explains the layout rules, the local checks and what a pull request needs. Security problems go through the private channel described in [`SECURITY.md`](SECURITY.md).
 
 ## Related repositories
 
