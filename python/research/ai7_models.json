@@ -1,0 +1,82 @@
+{
+ "model": "H48",
+ "horizon": 48,
+ "margins": {
+  "XAUUSD": 1.5,
+  "XAGUSD": 1.5,
+  "EURUSD": 1.25,
+  "GBPUSD": 1.25,
+  "USDJPY": 1.25,
+  "USDCHF": 2.0,
+  "USDCAD": 2.0,
+  "NZDUSD": 2.0
+ },
+ "models": [
+  {
+   "cut": 2007,
+   "slope": 0.41254979281350906,
+   "file": "ASQ_AI_WF_2007.onnx",
+   "research_max_diff": 0.014865290373563766
+  },
+  {
+   "cut": 2009,
+   "slope": 0.5301927467527894,
+   "file": "ASQ_AI_WF_2009.onnx",
+   "research_max_diff": 3.337860107421875e-06
+  },
+  {
+   "cut": 2011,
+   "slope": 0.49734821395277595,
+   "file": "ASQ_AI_WF_2011.onnx",
+   "research_max_diff": 3.337860107421875e-06
+  },
+  {
+   "cut": 2013,
+   "slope": 0.4526825063733542,
+   "file": "ASQ_AI_WF_2013.onnx",
+   "research_max_diff": 3.814697265625e-06
+  },
+  {
+   "cut": 2015,
+   "slope": 0.40967594615875585,
+   "file": "ASQ_AI_WF_2015.onnx",
+   "research_max_diff": 3.5762786865234375e-06
+  },
+  {
+   "cut": 2017,
+   "slope": 0.41310860192903065,
+   "file": "ASQ_AI_WF_2017.onnx",
+   "research_max_diff": 2.6226043701171875e-06
+  },
+  {
+   "cut": 2019,
+   "slope": 0.4094332679375012,
+   "file": "ASQ_AI_WF_2019.onnx",
+   "research_max_diff": 3.5762786865234375e-06
+  },
+  {
+   "cut": 2021,
+   "slope": 0.38474022531670693,
+   "file": "ASQ_AI_WF_2021.onnx",
+   "research_max_diff": 2.6226043701171875e-06
+  },
+  {
+   "cut": 2023,
+   "slope": 0.3606995392054127,
+   "file": "ASQ_AI_WF_2023.onnx",
+   "research_max_diff": 2.6226043701171875e-06
+  },
+  {
+   "cut": 2025,
+   "slope": 0.34331914794006524,
+   "file": "ASQ_AI_WF_2025.onnx",
+   "research_max_diff": 2.6226043701171875e-06
+  },
+  {
+   "cut": "final",
+   "slope": 0.3482776095964751,
+   "file": "ASQ_AI_Final.onnx",
+   "onnx_max_diff": 1.900202173832355e-06
+  }
+ ]
+}

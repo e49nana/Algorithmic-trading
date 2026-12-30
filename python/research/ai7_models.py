@@ -50,7 +50,7 @@ def main():
             m = d["tradable"] & np.isfinite(p) & np.isfinite(y) & (d["years"] < y0)
             num += float(np.sum(p[m] * y[m]))
             den += float(np.sum(p[m] ** 2))
-        fname = f"ASQ_LearnWF_{y0}.onnx"
+        fname = f"ASQ_AI_WF_{y0}.onnx"
         sess = to_onnx(model, fname)
         worst = 0.0
         for d in data:

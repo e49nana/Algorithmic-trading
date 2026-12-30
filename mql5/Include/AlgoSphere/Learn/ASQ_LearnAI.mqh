@@ -1,13 +1,15 @@
 //+------------------------------------------------------------------+
-//|                                              ASQ_LearnML.mqh     |
+//|                                              ASQ_LearnAI.mqh     |
 //|                        Copyright 2026, AlgoSphere Quant          |
-//|  ML engine and Machine Learning panel shared by the AlgoSphere    |
-//|  Quant EAs (Pro, Prime, AnaCristina, Quant Valencia Gold). v5.    |
+//|  AI engine and AI panel shared by the AlgoSphere Quant EAs     |
+//|  (Pro, Prime, AnaCristina, Quant Valencia Gold). ASQ AI v6 (4 h) |
+//|  in AnaCristina and Valencia; v5 (1 h, ASQAI_MODEL_1H) in Pro    |
+//|  and Prime, where the AI confirms the gold engines (CO-PILOT).   |
 //|                                                                  |
-//|  Model: ASQ Learn rung D (gradient boosting, 63 leaves, 400      |
-//|  trees, 43 causal features), learned on the M5 history of 8      |
-//|  markets (XAUUSD XAGUSD EURUSD GBPUSD USDJPY USDCHF USDCAD       |
-//|  NZDUSD), embedded as ONNX.                                       |
+//|  Model: rung D (gradient boosting, 63 leaves, 400 trees, 43      |
+//|  causal features), learned on the M5 history of 8 markets        |
+//|  (XAUUSD XAGUSD EURUSD GBPUSD USDJPY USDCHF USDCAD NZDUSD) to    |
+//|  forecast the move of the next 4 hours, embedded as ONNX.        |
 //|                                                                  |
 //|  Walk-forward by construction: the EA carries one model per      |
 //|  2-year block since 2007, each trained only on the years before  |
@@ -17,140 +19,177 @@
 //|  that never saw it, and live trading uses the final model. Same  |
 //|  code in the tester and live: no tester-only behaviour.          |
 //|                                                                  |
-//|  Rules (python/research/gbm5.py, chosen on 2009-2018, tested on  |
+//|  Rules (python/research/ai7.py, chosen on 2009-2018, tested on   |
 //|  2019-2026):                                                      |
 //|  - each new M5 bar: 43 features of the last closed bar;           |
-//|  - expected move over 12 bars = model output x calibration slope |
+//|  - expected move over 48 bars = model output x calibration slope |
 //|    of that model (past-only), in ATR(100) of M5;                  |
 //|  - entry when |expected move| x ATR > margin x cost, cost =      |
 //|    spread + commission, never below the floor of the market,     |
-//|    margin per market (1.0 or 1.25);                               |
-//|  - exit after 12 bars, pushed 12 bars further by each new signal |
+//|    margin per market (1.25 to 2.0);                               |
+//|  - exit after 48 bars, pushed 48 bars further by each new signal |
 //|    in the same direction; a signal in the other direction closes |
 //|    and reverses;                                                  |
-//|  - no decision from 23:00 to 01:59 server time (rollover);        |
-//|  - safety stop 5 x ATR; one position per symbol, own magic;      |
+//|  - no decision from 23:00 to 01:59 server time (rollover), nor   |
+//|    when the 4 hours would run past the Friday close;             |
+//|  - safety stop 10 x ATR; one position per symbol, own magic;     |
 //|  - no entry outside the 8 learned markets unless allowed;        |
 //|  - default market set: EURUSD USDJPY GBPUSD USDCHF XAUUSD (the   |
 //|    other 3 learned markets on request);                          |
 //|  - drawdown brake: risk halved while the balance is more than 6% |
 //|    under its peak since start; EA risk factor (0.5 on gold-only  |
 //|    EAs); off on netting accounts unless allowed.                 |
-//|  One account, 2015-2026, tester costs: +420 %, max DD 13.5 %      |
-//|  (all 8 markets, no brake: +559 %, max DD 29.8 %).               |
-//|  Test 2019-2026: -209 R with 7 points of commission, +950 R with |
-//|  the spread only. Past results do not guarantee future results.  |
+//|  8 markets, one account, 0.5 % risk per trade, 2015-2026:         |
+//|  +1175 % with the spread only (Strategy Tester), +70 % with 7    |
+//|  points of commission. Test 2019-2026 with commission: -38 %.    |
+//|  Past results do not guarantee future results.                   |
 //+------------------------------------------------------------------+
-#ifndef ASQ_LEARN_ML_MQH
-#define ASQ_LEARN_ML_MQH
+#ifndef ASQ_LEARN_AI_MQH
+#define ASQ_LEARN_AI_MQH
 
 #include <Trade/Trade.mqh>
 #include <AlgoSphere/Learn/ASQ_Learn.mqh>
+#include <AlgoSphere/Learn/ASQ_EntryGate.mqh>
+#include <AlgoSphere/ASQ_ServerClock.mqh>
 
-#resource "\\Include\\AlgoSphere\\Learn\\ASQ_Learn4_D.onnx" as uchar g_asqMlOnnxBuf[]
-#resource "\\Include\\AlgoSphere\\Learn\\Models\\ASQ_LearnWF_2007.onnx" as uchar g_asqMlWf2007[]
-#resource "\\Include\\AlgoSphere\\Learn\\Models\\ASQ_LearnWF_2009.onnx" as uchar g_asqMlWf2009[]
-#resource "\\Include\\AlgoSphere\\Learn\\Models\\ASQ_LearnWF_2011.onnx" as uchar g_asqMlWf2011[]
-#resource "\\Include\\AlgoSphere\\Learn\\Models\\ASQ_LearnWF_2013.onnx" as uchar g_asqMlWf2013[]
-#resource "\\Include\\AlgoSphere\\Learn\\Models\\ASQ_LearnWF_2015.onnx" as uchar g_asqMlWf2015[]
-#resource "\\Include\\AlgoSphere\\Learn\\Models\\ASQ_LearnWF_2017.onnx" as uchar g_asqMlWf2017[]
-#resource "\\Include\\AlgoSphere\\Learn\\Models\\ASQ_LearnWF_2019.onnx" as uchar g_asqMlWf2019[]
-#resource "\\Include\\AlgoSphere\\Learn\\Models\\ASQ_LearnWF_2021.onnx" as uchar g_asqMlWf2021[]
-#resource "\\Include\\AlgoSphere\\Learn\\Models\\ASQ_LearnWF_2023.onnx" as uchar g_asqMlWf2023[]
-#resource "\\Include\\AlgoSphere\\Learn\\Models\\ASQ_LearnWF_2025.onnx" as uchar g_asqMlWf2025[]
+//--- two model sets: the 1-hour model (v5, Pro and Prime: #define ASQAI_MODEL_1H before the include)
+//--- and the 4-hour model (v6, AnaCristina and Valencia). Same 43 features for both.
+#ifdef ASQAI_MODEL_1H
+#resource "\\Include\\AlgoSphere\\Learn\\ASQ_Learn4_D.onnx" as uchar g_asqAiOnnxBuf[]
+#resource "\\Include\\AlgoSphere\\Learn\\Models\\ASQ_LearnWF_2007.onnx" as uchar g_asqAiWf2007[]
+#resource "\\Include\\AlgoSphere\\Learn\\Models\\ASQ_LearnWF_2009.onnx" as uchar g_asqAiWf2009[]
+#resource "\\Include\\AlgoSphere\\Learn\\Models\\ASQ_LearnWF_2011.onnx" as uchar g_asqAiWf2011[]
+#resource "\\Include\\AlgoSphere\\Learn\\Models\\ASQ_LearnWF_2013.onnx" as uchar g_asqAiWf2013[]
+#resource "\\Include\\AlgoSphere\\Learn\\Models\\ASQ_LearnWF_2015.onnx" as uchar g_asqAiWf2015[]
+#resource "\\Include\\AlgoSphere\\Learn\\Models\\ASQ_LearnWF_2017.onnx" as uchar g_asqAiWf2017[]
+#resource "\\Include\\AlgoSphere\\Learn\\Models\\ASQ_LearnWF_2019.onnx" as uchar g_asqAiWf2019[]
+#resource "\\Include\\AlgoSphere\\Learn\\Models\\ASQ_LearnWF_2021.onnx" as uchar g_asqAiWf2021[]
+#resource "\\Include\\AlgoSphere\\Learn\\Models\\ASQ_LearnWF_2023.onnx" as uchar g_asqAiWf2023[]
+#resource "\\Include\\AlgoSphere\\Learn\\Models\\ASQ_LearnWF_2025.onnx" as uchar g_asqAiWf2025[]
+#else
+#resource "\\Include\\AlgoSphere\\Learn\\ASQ_AI_Final.onnx" as uchar g_asqAiOnnxBuf[]
+#resource "\\Include\\AlgoSphere\\Learn\\Models\\ASQ_AI_WF_2007.onnx" as uchar g_asqAiWf2007[]
+#resource "\\Include\\AlgoSphere\\Learn\\Models\\ASQ_AI_WF_2009.onnx" as uchar g_asqAiWf2009[]
+#resource "\\Include\\AlgoSphere\\Learn\\Models\\ASQ_AI_WF_2011.onnx" as uchar g_asqAiWf2011[]
+#resource "\\Include\\AlgoSphere\\Learn\\Models\\ASQ_AI_WF_2013.onnx" as uchar g_asqAiWf2013[]
+#resource "\\Include\\AlgoSphere\\Learn\\Models\\ASQ_AI_WF_2015.onnx" as uchar g_asqAiWf2015[]
+#resource "\\Include\\AlgoSphere\\Learn\\Models\\ASQ_AI_WF_2017.onnx" as uchar g_asqAiWf2017[]
+#resource "\\Include\\AlgoSphere\\Learn\\Models\\ASQ_AI_WF_2019.onnx" as uchar g_asqAiWf2019[]
+#resource "\\Include\\AlgoSphere\\Learn\\Models\\ASQ_AI_WF_2021.onnx" as uchar g_asqAiWf2021[]
+#resource "\\Include\\AlgoSphere\\Learn\\Models\\ASQ_AI_WF_2023.onnx" as uchar g_asqAiWf2023[]
+#resource "\\Include\\AlgoSphere\\Learn\\Models\\ASQ_AI_WF_2025.onnx" as uchar g_asqAiWf2025[]
+#endif
 
-#define ASQML_NF        43
-#define ASQML_H         12
-#define ASQML_WINDOW    4000
-#define ASQML_SCORE_N   300
-#define ASQML_VERSION   "v5"
-#define ASQML_MODEL     "ASQ Learn v5 (model D, M5, 8 markets, 2001 - 30 Nov 2026, walk-forward set since 2007)"
+#define ASQAI_NF        43
+#define ASQAI_WINDOW    4000
+#define ASQAI_SCORE_N   300
+#ifdef ASQAI_MODEL_1H
+#define ASQAI_H         12                // bars of M5: 1 hour
+#define ASQAI_HOLD_TXT  "1 hour"
+#define ASQAI_HOLD_TAG  "1h"
+#define ASQAI_STOP_ATR  5.0               // safety stop in ATR(100) of M5
+#define ASQAI_VERSION   "v5"
+#define ASQAI_MODEL     "ASQ AI v5 (model D, 1-hour horizon, M5, 8 markets, 2001 - 30 Nov 2026, walk-forward set since 2007)"
+#define ASQAI_LABEL     "AI engine  v5  (1 h)"
+#else
+#define ASQAI_H         48                // bars of M5: 4 hours
+#define ASQAI_HOLD_TXT  "4 hours"
+#define ASQAI_HOLD_TAG  "4h"
+#define ASQAI_STOP_ATR  10.0              // safety stop in ATR(100) of M5: 5 x sqrt(48 / 12)
+#define ASQAI_VERSION   "v6"
+#define ASQAI_MODEL     "ASQ AI v6 (model D, 4-hour horizon, M5, 8 markets, 2001 - 30 Nov 2026, walk-forward set since 2007)"
+#define ASQAI_LABEL     "AI engine  v6  (4 h)"
+#endif
 
-//--- the walk-forward set (python/research/gbm5_models.py): start of the period each model may trade,
+//--- the walk-forward set (v5: python/research/gbm5_models.py, v6: ai7_models.py): start of the period each model may trade,
 //--- i.e. the day after the end of its training, and its past-only calibration slope. The last one is
 //--- the final model (trained up to 30 Nov 2026), used live.
-#define ASQML_NMODELS   11
-datetime g_asqMlCut[ASQML_NMODELS]   = {D'2007.01.01', D'2009.01.01', D'2011.01.01', D'2013.01.01', D'2015.01.01', D'2017.01.01', D'2019.01.01', D'2021.01.01', D'2023.01.01', D'2025.01.01', D'2026.12.01'};
-double   g_asqMlSlope[ASQML_NMODELS] = {0.416354, 0.464722, 0.450199, 0.429560, 0.408938, 0.414006, 0.421155, 0.413933, 0.400933, 0.382707, 0.377595};
+#define ASQAI_NMODELS   11
+datetime g_asqAiCut[ASQAI_NMODELS]   = {D'2007.01.01', D'2009.01.01', D'2011.01.01', D'2013.01.01', D'2015.01.01', D'2017.01.01', D'2019.01.01', D'2021.01.01', D'2023.01.01', D'2025.01.01', D'2026.12.01'};
+#ifdef ASQAI_MODEL_1H
+double   g_asqAiSlope[ASQAI_NMODELS] = {0.416354, 0.464722, 0.450199, 0.429560, 0.408938, 0.414006, 0.421155, 0.413933, 0.400933, 0.382707, 0.377595};
+#else
+double   g_asqAiSlope[ASQAI_NMODELS] = {0.412550, 0.530193, 0.497348, 0.452683, 0.409676, 0.413109, 0.409433, 0.384740, 0.360700, 0.343319, 0.348278};
+#endif
 
-long ASQML_CreateSession(const int k)
+long ASQAI_CreateSession(const int k)
   {
    switch(k)
      {
-      case 0: return OnnxCreateFromBuffer(g_asqMlWf2007, ONNX_DEFAULT);
-      case 1: return OnnxCreateFromBuffer(g_asqMlWf2009, ONNX_DEFAULT);
-      case 2: return OnnxCreateFromBuffer(g_asqMlWf2011, ONNX_DEFAULT);
-      case 3: return OnnxCreateFromBuffer(g_asqMlWf2013, ONNX_DEFAULT);
-      case 4: return OnnxCreateFromBuffer(g_asqMlWf2015, ONNX_DEFAULT);
-      case 5: return OnnxCreateFromBuffer(g_asqMlWf2017, ONNX_DEFAULT);
-      case 6: return OnnxCreateFromBuffer(g_asqMlWf2019, ONNX_DEFAULT);
-      case 7: return OnnxCreateFromBuffer(g_asqMlWf2021, ONNX_DEFAULT);
-      case 8: return OnnxCreateFromBuffer(g_asqMlWf2023, ONNX_DEFAULT);
-      case 9: return OnnxCreateFromBuffer(g_asqMlWf2025, ONNX_DEFAULT);
-      case 10: return OnnxCreateFromBuffer(g_asqMlOnnxBuf, ONNX_DEFAULT);
+      case 0: return OnnxCreateFromBuffer(g_asqAiWf2007, ONNX_DEFAULT);
+      case 1: return OnnxCreateFromBuffer(g_asqAiWf2009, ONNX_DEFAULT);
+      case 2: return OnnxCreateFromBuffer(g_asqAiWf2011, ONNX_DEFAULT);
+      case 3: return OnnxCreateFromBuffer(g_asqAiWf2013, ONNX_DEFAULT);
+      case 4: return OnnxCreateFromBuffer(g_asqAiWf2015, ONNX_DEFAULT);
+      case 5: return OnnxCreateFromBuffer(g_asqAiWf2017, ONNX_DEFAULT);
+      case 6: return OnnxCreateFromBuffer(g_asqAiWf2019, ONNX_DEFAULT);
+      case 7: return OnnxCreateFromBuffer(g_asqAiWf2021, ONNX_DEFAULT);
+      case 8: return OnnxCreateFromBuffer(g_asqAiWf2023, ONNX_DEFAULT);
+      case 9: return OnnxCreateFromBuffer(g_asqAiWf2025, ONNX_DEFAULT);
+      case 10: return OnnxCreateFromBuffer(g_asqAiOnnxBuf, ONNX_DEFAULT);
      }
    return INVALID_HANDLE;
   }
 
 //--- one ONNX session per model, created when first needed, shared by every engine
-long g_asqMlSess[ASQML_NMODELS];
-int  g_asqMlUsers = 0;
-bool g_asqMlInit  = false;
+long g_asqAiSess[ASQAI_NMODELS];
+int  g_asqAiUsers = 0;
+bool g_asqAiInit  = false;
 
-void ASQML_InitTable(void)
+void ASQAI_InitTable(void)
   {
-   if(g_asqMlInit)
+   if(g_asqAiInit)
       return;
-   for(int k = 0; k < ASQML_NMODELS; k++)
-      g_asqMlSess[k] = INVALID_HANDLE;
-   g_asqMlInit = true;
+   for(int k = 0; k < ASQAI_NMODELS; k++)
+      g_asqAiSess[k] = INVALID_HANDLE;
+   g_asqAiInit = true;
   }
 
 //--- index of the newest model trained before t (-1: none)
-int ASQML_ModelFor(const datetime t)
+int ASQAI_ModelFor(const datetime t)
   {
    int best = -1;
-   for(int k = 0; k < ASQML_NMODELS; k++)
-      if(g_asqMlCut[k] <= t)
+   for(int k = 0; k < ASQAI_NMODELS; k++)
+      if(g_asqAiCut[k] <= t)
          best = k;
    return best;
   }
 
-long ASQML_Session(const int k)
+long ASQAI_Session(const int k)
   {
-   ASQML_InitTable();
-   if(k < 0 || k >= ASQML_NMODELS)
+   ASQAI_InitTable();
+   if(k < 0 || k >= ASQAI_NMODELS)
       return INVALID_HANDLE;
-   if(g_asqMlSess[k] != INVALID_HANDLE)
-      return g_asqMlSess[k];
-   long h = ASQML_CreateSession(k);
+   if(g_asqAiSess[k] != INVALID_HANDLE)
+      return g_asqAiSess[k];
+   long h = ASQAI_CreateSession(k);
    if(h == INVALID_HANDLE)
       return INVALID_HANDLE;
-   const ulong inShape[]  = {1, ASQML_NF};
+   const ulong inShape[]  = {1, ASQAI_NF};
    const ulong outShape[] = {1, 1};
    if(!OnnxSetInputShape(h, 0, inShape) || !OnnxSetOutputShape(h, 0, outShape))
      {
       OnnxRelease(h);
       return INVALID_HANDLE;
      }
-   g_asqMlSess[k] = h;
+   g_asqAiSess[k] = h;
    return h;
   }
 
-void ASQML_ReleaseAll(void)
+void ASQAI_ReleaseAll(void)
   {
-   if(!g_asqMlInit)
+   if(!g_asqAiInit)
       return;
-   for(int k = 0; k < ASQML_NMODELS; k++)
-      if(g_asqMlSess[k] != INVALID_HANDLE)
+   for(int k = 0; k < ASQAI_NMODELS; k++)
+      if(g_asqAiSess[k] != INVALID_HANDLE)
         {
-         OnnxRelease(g_asqMlSess[k]);
-         g_asqMlSess[k] = INVALID_HANDLE;
+         OnnxRelease(g_asqAiSess[k]);
+         g_asqAiSess[k] = INVALID_HANDLE;
         }
   }
 
 //--- market of a broker symbol (suffixes and GOLD / SILVER names)
-string ASQML_Base(const string sym)
+string ASQAI_Base(const string sym)
   {
    string s = sym;
    StringToUpper(s);
@@ -164,7 +203,7 @@ string ASQML_Base(const string sym)
   }
 
 //--- cost floor of the research, in points
-double ASQML_FloorPts(const string base)
+double ASQAI_FloorPts(const string base)
   {
    if(base == "XAUUSD") return 25;
    if(base == "XAGUSD") return 30;
@@ -175,32 +214,40 @@ double ASQML_FloorPts(const string base)
    return 15;
   }
 
-//--- entry margin of each market, chosen on 2009-2018 (python/research/gbm5_choice.json)
-double ASQML_Margin(const string base)
+//--- entry margin of each market, chosen on 2009-2018 (v5: gbm5_choice.json, v6: ai7_choice.json)
+double ASQAI_Margin(const string base)
   {
+#ifdef ASQAI_MODEL_1H
    if(base == "XAUUSD" || base == "XAGUSD" || base == "NZDUSD")
       return 1.0;
    return 1.25;
+#else
+   if(base == "XAUUSD" || base == "XAGUSD")
+      return 1.5;
+   if(base == "USDCHF" || base == "USDCAD" || base == "NZDUSD")
+      return 2.0;
+   return 1.25;
+#endif
   }
 
 //--- default market set: the 5 markets with the smoothest curve (chosen after 2019-2026: hindsight, disclosed)
-bool ASQML_Core(const string base)
+bool ASQAI_Core(const string base)
   {
    return (base == "EURUSD" || base == "USDJPY" || base == "GBPUSD" || base == "USDCHF" || base == "XAUUSD");
   }
 
 //--- drawdown brake: the balance peak since start, shared by every engine of the EA
-double g_asqMlPeak = 0.0;
-#define ASQML_BRAKE_DD   0.06
-double ASQML_BrakeFactor(void)
+double g_asqAiPeak = 0.0;
+#define ASQAI_BRAKE_DD   0.06
+double ASQAI_BrakeFactor(void)
   {
    const double b = AccountInfoDouble(ACCOUNT_BALANCE);
-   if(b > g_asqMlPeak)
-      g_asqMlPeak = b;
-   return (g_asqMlPeak > 0.0 && b < g_asqMlPeak * (1.0 - ASQML_BRAKE_DD)) ? 0.5 : 1.0;
+   if(b > g_asqAiPeak)
+      g_asqAiPeak = b;
+   return (g_asqAiPeak > 0.0 && b < g_asqAiPeak * (1.0 - ASQAI_BRAKE_DD)) ? 0.5 : 1.0;
   }
 
-string ASQML_Date(const datetime t)
+string ASQAI_Date(const datetime t)
   {
    MqlDateTime d;
    TimeToStruct(t, d);
@@ -208,7 +255,7 @@ string ASQML_Date(const datetime t)
    return IntegerToString(d.day) + " " + mon[d.mon - 1] + " " + IntegerToString(d.year);
   }
 
-datetime ASQML_NthSunday(const int y, const int m, const int nth)
+datetime ASQAI_NthSunday(const int y, const int m, const int nth)
   {
    MqlDateTime d;
    ZeroMemory(d);
@@ -219,7 +266,7 @@ datetime ASQML_NthSunday(const int y, const int m, const int nth)
    return StructToTime(d);
   }
 
-datetime ASQML_LastSunday(const int y, const int m)
+datetime ASQAI_LastSunday(const int y, const int m)
   {
    MqlDateTime d;
    ZeroMemory(d);
@@ -229,37 +276,49 @@ datetime ASQML_LastSunday(const int y, const int m)
    return t - d.day_of_week * 86400;
   }
 
-//--- server minus GMT in hours. Live: terminal clock. Tester: GMT+2 / GMT+3 with the US daylight saving
-//--- dates (MetaQuotes and most MT5 brokers), the rule the model was trained with.
-int ASQML_ServerOffsetH(const datetime server)
+//--- server minus GMT in hours. Live: terminal clock. Tester: build 20261207b, the convention of the broker
+//--- found from the weekend closes of the history (ASQ_ServerClock.mqh). On MetaQuotes: GMT+2, GMT+3 with the
+//--- European summer dates (the model was trained with the US dates, one hour off about four weeks a year;
+//--- the live terminal always gave the true offset, so the tester now matches live trading).
+int ASQAI_ServerOffsetH(const datetime server)
   {
    if(!MQLInfoInteger(MQL_TESTER))
       return (int)MathRound((double)(TimeTradeServer() - TimeGMT()) / 3600.0);
-   const datetime utc = server - 2 * 3600;
-   MqlDateTime d;
-   TimeToStruct(utc, d);
-   datetime a, b;
-   if(d.year >= 2007) { a = ASQML_NthSunday(d.year, 3, 2); b = ASQML_NthSunday(d.year, 11, 1); }
-   else               { a = ASQML_NthSunday(d.year, 4, 1); b = ASQML_LastSunday(d.year, 10); }
-   a += 7 * 3600;
-   b += 6 * 3600;
-   return (utc >= a && utc < b) ? 3 : 2;
+   return AsqClkTesterOffsetMin(server) / 60;
   }
 
 //--- panel and chart drawings: live and visual tester only (a plain backtest or an optimisation stays fast)
-bool ASQML_Drawing(void)
+bool ASQAI_Drawing(void)
   {
    if(MQLInfoInteger(MQL_OPTIMIZATION) || MQLInfoInteger(MQL_FRAME_MODE))
       return false;
    return !MQLInfoInteger(MQL_TESTER) || MQLInfoInteger(MQL_VISUAL_MODE);
   }
 
+//--- role of the AI engine (ASQ UI v2 "AI ROLE" selector)
+//---   ENGINE   : trades on its own (as before), the other engines are not filtered
+//---   CO-PILOT : no trade of its own; an entry of another engine passes only if the forecast agrees
+//---   BOTH     : trades on its own and filters the other engines
+enum ENUM_ASQAI_ROLE
+  {
+   ASQAI_ROLE_ENGINE  = 0,   // ENGINE: AI trades alone, other engines unfiltered
+   ASQAI_ROLE_COPILOT = 1,   // CO-PILOT: AI confirms the other engines, no AI trade
+   ASQAI_ROLE_BOTH    = 2    // BOTH: AI trades alone and confirms the other engines
+  };
+
 //+------------------------------------------------------------------+
-//| One ML engine on one symbol                                       |
+//| One AI engine on one symbol                                       |
 //+------------------------------------------------------------------+
-class CASQLearnML
+class CASQLearnAI : public CAsqEntryVoter
   {
 protected:
+   int               m_role;
+   double            m_confirmEdge;   // a classic entry needs dir x edge >= this (research: 0.5)
+   datetime          m_fcBar;         // forecast cache: bar it was computed for
+   double            m_fcEdge;        // signed edge = expected move / entry threshold
+   int               m_conf;          // classic entries confirmed today
+   int               m_veto;          // classic entries vetoed today
+   datetime          m_cvDay;
    CTrade            m_trade;
    string            m_sym;
    ulong             m_magic;
@@ -295,10 +354,12 @@ protected:
    int               m_model;
    int               m_dayTrades;
    datetime          m_day;
-   //--- out-of-sample scoreboard: signals of the last ASQML_SCORE_N bars, scored 12 bars later
+   //--- out-of-sample scoreboard: signals of the last ASQAI_SCORE_N bars, scored ASQAI_H bars later
    int               m_scN;
    int               m_scHit;
    double            m_scSum;
+   bool              m_pvDone;        // build 20261205: reading of the last closed bar shown at start
+   int               m_pvTries;
 
    bool              FeatureRow(const MqlRates &r[], const float &X[], const double &a100[], const int i,
                                 float &f[], double &atr, int &srvHour);
@@ -315,20 +376,21 @@ protected:
    virtual double    Lots(const int dir, const double stopDist);
 
 public:
-                     CASQLearnML(void) : m_magic(0), m_on(false), m_ready(false), m_selected(false), m_known(false),
+                     CASQLearnAI(void) : m_magic(0), m_on(false), m_ready(false), m_selected(false), m_known(false),
                                          m_allowUnknown(false), m_onlySelected(false), m_netting(false), m_core(false),
                                          m_allMarkets(false), m_brake(true), m_allowNetting(false), m_riskFactor(1.0), m_floorPts(0),
                                          m_commPts(7), m_margin(1.25), m_slAtr(5), m_riskPct(0.5), m_fixedLot(0.01),
                                          m_lastBar(0), m_lastMove(0), m_lastCost(0), m_lastAtr(0), m_lastClose(0),
                                          m_lastTime(0), m_lastSig(0), m_model(-1), m_dayTrades(0), m_day(0), m_scN(0),
-                                         m_scHit(0), m_scSum(0) {}
+                                         m_scHit(0), m_scSum(0), m_role(ASQAI_ROLE_ENGINE), m_confirmEdge(0.5), m_fcBar(0), m_fcEdge(0),
+                                         m_conf(0), m_veto(0), m_cvDay(0), m_pvDone(false), m_pvTries(0) {}
    bool              Init(const string sym, const ulong magic, const bool enabled, const double commissionPts,
                           const double floorPts, const bool onlySelected, const double safetySlAtr,
                           const int slippagePts, const string comment, const double riskPct = 0.5, const double fixedLot = 0.01);
    void              Deinit(void);
    //--- every tick. Exits always run when exitsAllowed; entries and extensions only when allowEntries.
    void              Tick(const bool allowEntries, const string block, const bool exitsAllowed = true);
-   //--- out-of-sample check of the last ASQML_SCORE_N bars, shown by the panel
+   //--- out-of-sample check of the last ASQAI_SCORE_N bars, shown by the panel
    void              Score(void);
    bool              HasOpen(void) const { ulong t; datetime o; return Position(t, o) != 0; }
    int               Direction(void) const { ulong t; datetime o; return Position(t, o); }
@@ -364,30 +426,50 @@ public:
    int               ScoreHits(void)      const { return m_scHit; }
    double            ScoreSum(void)       const { return m_scSum; }
    string            PopEvent(void)             { string e = m_event; m_event = ""; return e; }
+   //--- AI ROLE and the entry gate of the other engines
+   void              SetRole(const int role)     { m_role = MathMax(0, MathMin(2, role)); }
+   int               Role(void)           const { return m_role; }
+   void              SetConfirmEdge(const double e) { m_confirmEdge = MathMax(0.0, e); }
+   double            ConfirmEdge(void)    const { return m_confirmEdge; }
+   int               ConfirmedToday(void) const { return m_conf; }
+   int               VetoedToday(void)    const { return m_veto; }
+   double            ForecastEdgeCached(void) const { return m_fcEdge; }
+   bool              ForecastEdge(double &edge);
+   //--- build 20261205: the forecast of the last closed bar for the panel and the chart, no trade
+   //--- (at start, on a closed market or before the first tick); the first tick still decides as usual
+   void              Preview(void);
+   virtual bool      Vote(const string sym, const int dir, string &why);
   };
 
+string ASQAI_RoleName(const int role)
+  {
+   return (role == ASQAI_ROLE_COPILOT) ? "CO-PILOT" : ((role == ASQAI_ROLE_BOTH) ? "BOTH" : "ENGINE");
+  }
+
 //+------------------------------------------------------------------+
-bool CASQLearnML::Init(const string sym, const ulong magic, const bool enabled, const double commissionPts,
+bool CASQLearnAI::Init(const string sym, const ulong magic, const bool enabled, const double commissionPts,
                        const double floorPts, const bool onlySelected, const double safetySlAtr,
                        const int slippagePts, const string comment, const double riskPct, const double fixedLot)
   {
-   ASQML_InitTable();
+   ASQAI_InitTable();
    m_sym          = sym;
    m_magic        = magic;
    m_on           = enabled;
    m_commPts      = MathMax(0.0, commissionPts);
    m_onlySelected = onlySelected;
-   m_slAtr        = (safetySlAtr > 0.0) ? safetySlAtr : 5.0;
+   m_slAtr        = (safetySlAtr > 0.0) ? safetySlAtr : ASQAI_STOP_ATR;
    m_riskPct      = riskPct;
    m_fixedLot     = fixedLot;
    m_comment      = comment;
    m_lastBar      = 0;
-   const string base = ASQML_Base(sym);
+   m_pvDone       = false;
+   m_pvTries      = 0;
+   const string base = ASQAI_Base(sym);
    m_known        = (base != "");
-   m_core         = ASQML_Core(base);
+   m_core         = ASQAI_Core(base);
    m_selected     = (m_known && (base == "EURUSD" || base == "NZDUSD" || base == "USDCAD" || base == "USDJPY"));
-   m_floorPts     = (floorPts >= 0.0) ? floorPts : ASQML_FloorPts(base);
-   m_margin       = ASQML_Margin(base);
+   m_floorPts     = (floorPts >= 0.0) ? floorPts : ASQAI_FloorPts(base);
+   m_margin       = ASQAI_Margin(base);
    m_netting      = (AccountInfoInteger(ACCOUNT_MARGIN_MODE) != ACCOUNT_MARGIN_MODE_RETAIL_HEDGING);
    m_status       = enabled ? "waiting for M5 bar" : "off";
    m_ready        = false;
@@ -397,35 +479,37 @@ bool CASQLearnML::Init(const string sym, const ulong magic, const bool enabled, 
       return false;
      }
    //--- the final model must load: it is the one live trading uses
-   if(ASQML_Session(ASQML_NMODELS - 1) == INVALID_HANDLE)
+   if(ASQAI_Session(ASQAI_NMODELS - 1) == INVALID_HANDLE)
      {
       m_status = "model not loaded (error " + IntegerToString(GetLastError()) + ")";
       return false;
      }
-   g_asqMlUsers++;
+   g_asqAiUsers++;
    m_trade.SetExpertMagicNumber(magic);
    m_trade.SetDeviationInPoints(slippagePts);
    m_trade.SetTypeFillingBySymbol(sym);
    m_trade.LogLevel(LOG_LEVEL_ERRORS);
    m_ready = true;
+   AsqVoterAdd(GetPointer(this));
    return true;
   }
 
-void CASQLearnML::Deinit(void)
+void CASQLearnAI::Deinit(void)
   {
    if(!m_ready)
       return;
+   AsqVoterRemove(GetPointer(this));
    m_ready = false;
-   g_asqMlUsers--;
-   if(g_asqMlUsers <= 0)
+   g_asqAiUsers--;
+   if(g_asqAiUsers <= 0)
      {
-      ASQML_ReleaseAll();
-      g_asqMlUsers = 0;
+      ASQAI_ReleaseAll();
+      g_asqAiUsers = 0;
      }
   }
 
 //--- the 43 features of bar i of r[] (same order and clipping as python/research/gbm.py)
-bool CASQLearnML::FeatureRow(const MqlRates &r[], const float &X[], const double &a100[], const int i,
+bool CASQLearnAI::FeatureRow(const MqlRates &r[], const float &X[], const double &a100[], const int i,
                              float &f[], double &atr, int &srvHour)
   {
    if(i < 1440)
@@ -434,7 +518,7 @@ bool CASQLearnML::FeatureRow(const MqlRates &r[], const float &X[], const double
    if(atr <= 0.0)
       return false;
    const double pt = SymbolInfoDouble(m_sym, SYMBOL_POINT);
-   ArrayResize(f, ASQML_NF);
+   ArrayResize(f, ASQAI_NF);
    int k = 0;
    for(int j = 0; j < 23; j++)
       f[k++] = X[i * ASQ_LEARN_F + j];
@@ -469,7 +553,7 @@ bool CASQLearnML::FeatureRow(const MqlRates &r[], const float &X[], const double
       f[k++] = (float)MathMax(0.0, MathMin(60.0, (hh - c) / atr));
       f[k++] = (float)MathMax(0.0, MathMin(60.0, (c - ll) / atr));
      }
-   const long g = (long)r[i].time - (long)ASQML_ServerOffsetH(r[i].time) * 3600;
+   const long g = (long)r[i].time - (long)ASQAI_ServerOffsetH(r[i].time) * 3600;
    const double hr = (double)(g % 86400) / 3600.0;
    f[k++] = (float)MathSin(2.0 * M_PI * hr / 24.0);
    f[k++] = (float)MathCos(2.0 * M_PI * hr / 24.0);
@@ -481,14 +565,14 @@ bool CASQLearnML::FeatureRow(const MqlRates &r[], const float &X[], const double
    MqlDateTime d;
    TimeToStruct(r[i].time, d);
    srvHour = d.hour;
-   return (k == ASQML_NF);
+   return (k == ASQAI_NF);
   }
 
-bool CASQLearnML::Features(float &f[], double &atr, int &srvHour, datetime &t, double &close)
+bool CASQLearnAI::Features(float &f[], double &atr, int &srvHour, datetime &t, double &close)
   {
    MqlRates r[];
-   const int n = CopyRates(m_sym, PERIOD_M5, 1, ASQML_WINDOW, r);
-   if(n < ASQML_WINDOW)
+   const int n = CopyRates(m_sym, PERIOD_M5, 1, ASQAI_WINDOW, r);
+   if(n < ASQAI_WINDOW)
       return false;
    float X[];
    double a100[];
@@ -499,28 +583,28 @@ bool CASQLearnML::Features(float &f[], double &atr, int &srvHour, datetime &t, d
    return FeatureRow(r, X, a100, n - 1, f, atr, srvHour);
   }
 
-//--- expected move over the next 12 bars, in ATR: model output x the calibration slope of that model
-bool CASQLearnML::Predict(const int model, const float &f[], double &move)
+//--- expected move over the next 48 bars, in ATR: model output x the calibration slope of that model
+bool CASQLearnAI::Predict(const int model, const float &f[], double &move)
   {
-   const long h = ASQML_Session(model);
+   const long h = ASQAI_Session(model);
    if(h == INVALID_HANDLE)
       return false;
-   matrixf x(1, ASQML_NF), y(1, 1);
-   for(int j = 0; j < ASQML_NF; j++)
+   matrixf x(1, ASQAI_NF), y(1, 1);
+   for(int j = 0; j < ASQAI_NF; j++)
       x[0][j] = f[j];
    if(!OnnxRun(h, ONNX_NO_CONVERSION, x, y))
       return false;
-   move = (double)y[0][0] * g_asqMlSlope[model];
+   move = (double)y[0][0] * g_asqAiSlope[model];
    return true;
   }
 
-double CASQLearnML::CostPrice(const double spreadPrice) const
+double CASQLearnAI::CostPrice(const double spreadPrice) const
   {
    const double pt = SymbolInfoDouble(m_sym, SYMBOL_POINT);
    return MathMax(m_floorPts * pt, spreadPrice + m_commPts * pt);
   }
 
-int CASQLearnML::Position(ulong &ticket, datetime &opened) const
+int CASQLearnAI::Position(ulong &ticket, datetime &opened) const
   {
    for(int i = PositionsTotal() - 1; i >= 0; i--)
      {
@@ -536,7 +620,7 @@ int CASQLearnML::Position(ulong &ticket, datetime &opened) const
    return 0;
   }
 
-bool CASQLearnML::OtherPositionOnSymbol(void) const
+bool CASQLearnAI::OtherPositionOnSymbol(void) const
   {
    for(int i = PositionsTotal() - 1; i >= 0; i--)
      {
@@ -548,20 +632,24 @@ bool CASQLearnML::OtherPositionOnSymbol(void) const
   }
 
 //--- time of the last confirming signal of a position (a global variable: survives a restart)
-datetime CASQLearnML::Confirmed(const ulong ticket, const datetime opened) const
+datetime CASQLearnAI::Confirmed(const ulong ticket, const datetime opened) const
   {
-   const string gv = "ASQML_" + IntegerToString((long)ticket);
+   const string gv = "ASQAI_" + IntegerToString((long)ticket);
    if(GlobalVariableCheck(gv))
       return (datetime)(long)GlobalVariableGet(gv);
+   //--- a position opened before the AI rename keeps its exit time (older builds wrote "ASQML_<ticket>")
+   const string old = "ASQML_" + IntegerToString((long)ticket);
+   if(GlobalVariableCheck(old))
+      return (datetime)(long)GlobalVariableGet(old);
    return opened;
   }
 
-void CASQLearnML::SetConfirmed(const ulong ticket, const datetime t)
+void CASQLearnAI::SetConfirmed(const ulong ticket, const datetime t)
   {
-   GlobalVariableSet("ASQML_" + IntegerToString((long)ticket), (double)(long)t);
+   GlobalVariableSet("ASQAI_" + IntegerToString((long)ticket), (double)(long)t);
   }
 
-int CASQLearnML::HeldBars(void) const
+int CASQLearnAI::HeldBars(void) const
   {
    ulong t;
    datetime o;
@@ -570,18 +658,33 @@ int CASQLearnML::HeldBars(void) const
    return iBarShift(m_sym, PERIOD_M5, Confirmed(t, o));
   }
 
-bool CASQLearnML::ClosePos(const ulong ticket, const string why)
+//--- build 20261207: no request while Algo Trading is off (the server answers 10027 to each one),
+//--- and an order counts only when the server executed it (a sent request can still be refused)
+bool ASQAI_TradeAllowed(void)
   {
-   if(!m_trade.PositionClose(ticket))
+   if(MQLInfoInteger(MQL_TESTER)) return true;
+   return TerminalInfoInteger(TERMINAL_TRADE_ALLOWED) != 0 && MQLInfoInteger(MQL_TRADE_ALLOWED) != 0;
+  }
+bool ASQAI_Done(const uint rc)
+  {
+   return rc == TRADE_RETCODE_DONE || rc == TRADE_RETCODE_DONE_PARTIAL || rc == TRADE_RETCODE_PLACED;
+  }
+
+bool CASQLearnAI::ClosePos(const ulong ticket, const string why)
+  {
+   if(!ASQAI_TradeAllowed())
       return false;
+   if(!m_trade.PositionClose(ticket) || !ASQAI_Done(m_trade.ResultRetcode()))
+      return false;
+   GlobalVariableDel("ASQAI_" + IntegerToString((long)ticket));
    GlobalVariableDel("ASQML_" + IntegerToString((long)ticket));
-   m_event = "ML engine " + m_sym + ": position closed (" + why + ")";
+   m_event = "AI engine " + m_sym + ": position closed (" + why + ")";
    return true;
   }
 
 //--- default sizing: risk % of the balance lost at the safety stop, or a fixed lot.
 //--- No trade when the broker minimum lot would risk more than twice the target.
-double CASQLearnML::Lots(const int dir, const double stopDist)
+double CASQLearnAI::Lots(const int dir, const double stopDist)
   {
    const double mn = SymbolInfoDouble(m_sym, SYMBOL_VOLUME_MIN), mx = SymbolInfoDouble(m_sym, SYMBOL_VOLUME_MAX);
    const double st = SymbolInfoDouble(m_sym, SYMBOL_VOLUME_STEP);
@@ -606,8 +709,13 @@ double CASQLearnML::Lots(const int dir, const double stopDist)
    return NormalizeDouble(MathMax(mn, MathMin(mx, v)), 8);
   }
 
-bool CASQLearnML::Open(const int dir, const double atr, const double move)
+bool CASQLearnAI::Open(const int dir, const double atr, const double move)
   {
+   if(!ASQAI_TradeAllowed())
+     {
+      m_status = "ALGO OFF: no order";
+      return false;
+     }
    if(m_netting && OtherPositionOnSymbol())
      {
       m_status = "netting: symbol busy";
@@ -621,7 +729,7 @@ bool CASQLearnML::Open(const int dir, const double atr, const double move)
    const double sl = NormalizeDouble(px - dir * stopDist, digits);
    m_why = "";
    double lots = Lots(dir, stopDist);
-   const double f = m_riskFactor * (m_brake ? ASQML_BrakeFactor() : 1.0);
+   const double f = m_riskFactor * (m_brake ? ASQAI_BrakeFactor() : 1.0);
    if(lots > 0.0 && f != 1.0)
      {
       const double mn = SymbolInfoDouble(m_sym, SYMBOL_VOLUME_MIN), st = SymbolInfoDouble(m_sym, SYMBOL_VOLUME_STEP);
@@ -633,8 +741,8 @@ bool CASQLearnML::Open(const int dir, const double atr, const double move)
       m_status = "no lot: " + (m_why != "" ? m_why : "0");
       return false;
      }
-   const bool ok = (dir > 0) ? m_trade.Buy(lots, m_sym, 0.0, sl, 0.0, m_comment)
-                             : m_trade.Sell(lots, m_sym, 0.0, sl, 0.0, m_comment);
+   const bool ok = ((dir > 0) ? m_trade.Buy(lots, m_sym, 0.0, sl, 0.0, m_comment)
+                              : m_trade.Sell(lots, m_sym, 0.0, sl, 0.0, m_comment)) && ASQAI_Done(m_trade.ResultRetcode());
    if(!ok)
      {
       m_status = StringFormat("order refused (%u)", m_trade.ResultRetcode());
@@ -642,12 +750,12 @@ bool CASQLearnML::Open(const int dir, const double atr, const double move)
      }
    m_dayTrades++;
    m_status = StringFormat("%s %.2f lot opened", dir > 0 ? "LONG" : "SHORT", lots);
-   m_event  = StringFormat("ML engine %s: %s %.2f lot (expected %+.2f ATR in 1 hour)", m_sym,
+   m_event  = StringFormat("AI engine %s: %s %.2f lot (expected %+.2f ATR in " ASQAI_HOLD_TXT ")", m_sym,
                            dir > 0 ? "BUY" : "SELL", lots, move);
    return true;
   }
 
-void CASQLearnML::CloseAll(void)
+void CASQLearnAI::CloseAll(void)
   {
    ulong t;
    datetime o;
@@ -656,7 +764,7 @@ void CASQLearnML::CloseAll(void)
   }
 
 //+------------------------------------------------------------------+
-void CASQLearnML::Tick(const bool allowEntries, const string block, const bool exitsAllowed)
+void CASQLearnAI::Tick(const bool allowEntries, const string block, const bool exitsAllowed)
   {
    if(!m_ready || !exitsAllowed)
       return;
@@ -695,14 +803,14 @@ void CASQLearnML::Tick(const bool allowEntries, const string block, const bool e
       double close;
       if(!Features(f, atr, srvHour, t, close))
         {
-         if(pos != 0 && held >= ASQML_H)
-            ClosePos(ticket, "1 hour without confirmation");
+         if(pos != 0 && held >= ASQAI_H)
+            ClosePos(ticket, ASQAI_HOLD_TXT " without confirmation");
          m_status = "loading M5 history";
          return;                                       // retried on the next tick
         }
-      m_model = ASQML_ModelFor(t);
+      m_model = ASQAI_ModelFor(t);
       if(m_model < 0)
-         why = "no model before " + ASQML_Date(g_asqMlCut[0]);
+         why = "no model before " + ASQAI_Date(g_asqAiCut[0]);
       else
         {
          if(!Predict(m_model, f, move))
@@ -713,11 +821,17 @@ void CASQLearnML::Tick(const bool allowEntries, const string block, const bool e
          const double cost = CostPrice(SymbolInfoDouble(m_sym, SYMBOL_ASK) - SymbolInfoDouble(m_sym, SYMBOL_BID));
          m_lastMove = move;
          m_lastCost = m_margin * cost / atr;
+         m_fcEdge = (m_lastCost > 0.0) ? move / m_lastCost : 0.0;
+         m_fcBar = bar;
          m_lastAtr = atr;
          m_lastClose = close;
          m_lastTime = t;
+         MqlDateTime st;
+         TimeToStruct(t, st);
          if(srvHour == 23 || srvHour == 0 || srvHour == 1)
             why = "rollover: no decision";
+         else if(st.day_of_week == 5 && st.hour * 60 + st.min + 5 * (ASQAI_H + 1) > 23 * 60 + 55)
+            why = "Friday close within " ASQAI_HOLD_TXT ": no decision";
          else if(MathAbs(move) * atr > m_margin * cost)
             sig = (move > 0.0) ? 1 : -1;
          else
@@ -732,38 +846,172 @@ void CASQLearnML::Tick(const bool allowEntries, const string block, const bool e
       if(sig == pos)
         {
          SetConfirmed(ticket, bar);
-         m_status = StringFormat("%s confirmed +%d bars", pos > 0 ? "LONG" : "SHORT", ASQML_H);
+         m_status = StringFormat("%s confirmed +%d bars", pos > 0 ? "LONG" : "SHORT", ASQAI_H);
          return;
         }
-      if(sig == -pos || held >= ASQML_H)
+      if(sig == -pos || held >= ASQAI_H)
         {
-         if(!ClosePos(ticket, sig == -pos ? "the model reversed" : "1 hour without confirmation"))
+         if(!ClosePos(ticket, sig == -pos ? "the model reversed" : ASQAI_HOLD_TXT " without confirmation"))
            {
-            m_lastBar = 0;                             // retried on the next tick
+            if(ASQAI_TradeAllowed()) m_lastBar = 0;    // retried on the next tick
+            else m_status = "ALGO OFF: the exit waits";  // build 20261207: retried on the next bar, not on every tick
             return;
            }
          pos = 0;
         }
       else
         {
-         m_status = StringFormat("%s, bar %d of %d", pos > 0 ? "LONG" : "SHORT", held, ASQML_H);
+         m_status = StringFormat("%s, bar %d of %d", pos > 0 ? "LONG" : "SHORT", held, ASQAI_H);
          return;
         }
      }
-   //--- 3. entry
-   if(sig != 0)
+   //--- 3. entry (CO-PILOT: no AI trade of its own, the forecast only confirms the other engines)
+   if(sig != 0 && m_role == ASQAI_ROLE_COPILOT)
+      m_status = StringFormat("co-pilot: %s %+.2f", sig > 0 ? "LONG" : "SHORT", m_fcEdge);
+   else if(sig != 0)
       Open(sig, atr, move);
    else
       m_status = why;
   }
 
-//--- signals of the last ASQML_SCORE_N bars, each with the model valid at its bar, scored on the move of
-//--- the 12 bars that followed: always out-of-sample (no bar is scored by a model trained on it)
-void CASQLearnML::Score(void)
+//--- the forecast of the last closed M5 bar as a signed edge (expected move / entry threshold);
+//--- computed on demand once per bar, so the gate works whatever the order of the engines in OnTick
+bool CASQLearnAI::ForecastEdge(double &edge)
+  {
+   edge = 0.0;
+   if(!m_ready || !m_on) return false;
+   if(!m_known && !m_allowUnknown) return false;
+   if(m_onlySelected && !m_selected) return false;
+   if(m_known && !m_core && !m_allMarkets) return false;
+   const datetime bar = iTime(m_sym, PERIOD_M5, 0);
+   if(bar == 0) return false;
+   if(m_fcBar != bar)
+     {
+      float f[];
+      int srvHour;
+      datetime t;
+      double close, atr, move;
+      if(!Features(f, atr, srvHour, t, close)) return false;
+      const int k = ASQAI_ModelFor(t);
+      if(k < 0 || !Predict(k, f, move)) return false;
+      const double cost = CostPrice(SymbolInfoDouble(m_sym, SYMBOL_ASK) - SymbolInfoDouble(m_sym, SYMBOL_BID));
+      const double thr = (atr > 0.0) ? m_margin * cost / atr : 0.0;
+      m_fcEdge = (thr > 0.0) ? move / thr : 0.0;
+      m_fcBar = bar;
+     }
+   edge = m_fcEdge;
+   return true;
+  }
+
+//--- the gate of the other engines: in CO-PILOT or BOTH, an entry passes only if the forecast agrees
+//--- (dir x edge >= m_confirmEdge). No forecast (symbol not covered, history loading): no veto.
+bool CASQLearnAI::Vote(const string sym, const int dir, string &why)
+  {
+   if(sym != m_sym || m_role == ASQAI_ROLE_ENGINE) return true;
+   //--- build 20261205b: the AI engine is off on a netting account, so it vetoes nothing there either.
+   //--- Its forecast still blocked the other engines: the Market validator (netting accounts) saw no trade.
+   if(m_netting && !m_allowNetting) return true;
+   const datetime day = iTime(m_sym, PERIOD_D1, 0);
+   if(day != m_cvDay) { m_cvDay = day; m_conf = 0; m_veto = 0; }
+   double edge;
+   if(!ForecastEdge(edge)) return true;
+   if(dir * edge >= m_confirmEdge) { m_conf++; return true; }
+   m_veto++;
+   why = StringFormat("AI veto: forecast %+.2f < %.2f", dir * edge, m_confirmEdge);
+   return false;
+  }
+
+//--- build 20261205: a market is live when it ticked in the last 30 minutes (server clock). The session
+//--- table is not used: some servers declare sessions on Saturday and Sunday.
+bool ASQAI_MarketLive(const string sym)
+  {
+   MqlTick tk;
+   if(!SymbolInfoTick(sym, tk) || tk.time == 0)
+      return false;
+   return (TimeTradeServer() - (datetime)tk.time < 1800);
+  }
+
+void CASQLearnAI::Preview(void)
+  {
+   if(m_pvDone)
+      return;
+   if(!m_ready || m_lastBar != 0 || m_lastAtr > 0.0)
+     {
+      m_pvDone = true;
+      return;
+     }
+   string why = "";
+   if(!m_on)
+      why = "off";
+   else if(!m_known && !m_allowUnknown)
+      why = "not a learned market";
+   else if(m_onlySelected && !m_selected)
+      why = "not a walk-forward market";
+   else if(m_known && !m_core && !m_allMarkets)
+      why = "off: not a core market";
+   else if(m_netting && !m_allowNetting)
+      why = "off: netting account";
+   if(why != "")
+     {
+      m_status = why;
+      m_pvDone = true;
+      return;
+     }
+   float f[];
+   int srvHour;
+   datetime t;
+   double close, atr, move;
+   if(!Features(f, atr, srvHour, t, close))
+     {
+      m_status = "loading M5 history";
+      if(++m_pvTries >= 40)
+         m_pvDone = true;
+      return;
+     }
+   m_pvDone = true;
+   const int k = ASQAI_ModelFor(t);
+   if(k < 0)
+     {
+      m_status = "no model before " + ASQAI_Date(g_asqAiCut[0]);
+      return;
+     }
+   if(!Predict(k, f, move))
+     {
+      m_status = "model error " + IntegerToString(GetLastError());
+      return;
+     }
+   //--- a closed market keeps its last (often wide) spread: the spread of the last closed bar instead
+   double spread = SymbolInfoDouble(m_sym, SYMBOL_ASK) - SymbolInfoDouble(m_sym, SYMBOL_BID);
+   const bool live = ASQAI_MarketLive(m_sym);
+   if(!live)
+     {
+      const long sp = iSpread(m_sym, PERIOD_M5, 1);
+      if(sp > 0)
+         spread = sp * SymbolInfoDouble(m_sym, SYMBOL_POINT);
+     }
+   const double cost = CostPrice(spread);
+   m_model     = k;
+   m_lastMove  = move;
+   m_lastCost  = (atr > 0.0) ? m_margin * cost / atr : 0.0;
+   m_fcEdge    = (m_lastCost > 0.0) ? move / m_lastCost : 0.0;
+   m_fcBar     = iTime(m_sym, PERIOD_M5, 0);
+   m_lastAtr   = atr;
+   m_lastClose = close;
+   m_lastTime  = t;
+   const string lead = live ? "last bar" : "closed";
+   if(atr > 0.0 && MathAbs(move) * atr > m_margin * cost)
+      m_status = StringFormat("%s: %s %+.2f", lead, move > 0.0 ? "LONG" : "SHORT", move);
+   else
+      m_status = StringFormat("%s: no edge %+.2f", lead, move);
+  }
+
+//--- signals of the last ASQAI_SCORE_N bars, each with the model valid at its bar, scored on the move of
+//--- the ASQAI_H bars that followed: always out-of-sample (no bar is scored by a model trained on it)
+void CASQLearnAI::Score(void)
   {
    if(!m_ready || (!m_known && !m_allowUnknown) || (m_known && !m_core && !m_allMarkets))
       return;
-   const int need = ASQML_WINDOW + ASQML_SCORE_N + ASQML_H;
+   const int need = ASQAI_WINDOW + ASQAI_SCORE_N + ASQAI_H;
    MqlRates r[];
    const int n = CopyRates(m_sym, PERIOD_M5, 1, need, r);
    if(n < need)
@@ -775,21 +1023,21 @@ void CASQLearnML::Score(void)
    const double pt = SymbolInfoDouble(m_sym, SYMBOL_POINT);
    int cnt = 0, hit = 0;
    double sum = 0.0;
-   for(int i = n - ASQML_H - ASQML_SCORE_N; i < n - ASQML_H; i++)
+   for(int i = n - ASQAI_H - ASQAI_SCORE_N; i < n - ASQAI_H; i++)
      {
       float f[];
       double atr;
       int hr;
       if(!FeatureRow(r, X, a100, i, f, atr, hr) || hr == 23 || hr == 0 || hr == 1)
          continue;
-      const int k = ASQML_ModelFor(r[i].time);
+      const int k = ASQAI_ModelFor(r[i].time);
       double move;
       if(k < 0 || !Predict(k, f, move))
          continue;
       if(MathAbs(move) * atr <= m_margin * CostPrice(r[i].spread * pt))
          continue;
       const int dir = (move > 0.0) ? 1 : -1;
-      const double real = dir * (r[i + ASQML_H].close - r[i].close) / atr;
+      const double real = dir * (r[i + ASQAI_H].close - r[i].close) / atr;
       cnt++;
       sum += real;
       if(real > 0.0)
@@ -801,37 +1049,46 @@ void CASQLearnML::Score(void)
   }
 
 //+------------------------------------------------------------------+
-//| Machine Learning panel and chart visuals                         |
+//| AI panel and chart visuals                         |
 //+------------------------------------------------------------------+
-enum ENUM_ASQML_CORNER
+enum ENUM_ASQAI_CORNER
   {
-   ASQML_BOTTOM_RIGHT = 0,   // Bottom right
-   ASQML_TOP_RIGHT    = 1,   // Top right
-   ASQML_BOTTOM_LEFT  = 2,   // Bottom left
-   ASQML_TOP_LEFT     = 3    // Top left
+   ASQAI_BOTTOM_RIGHT = 0,   // Bottom right
+   ASQAI_TOP_RIGHT    = 1,   // Top right
+   ASQAI_BOTTOM_LEFT  = 2,   // Bottom left
+   ASQAI_TOP_LEFT     = 3    // Top left
   };
 
-#define ASQML_W        372
-#define ASQML_ROW      18
-#define ASQML_BG       C'14,18,27'
-#define ASQML_BORDER   C'0,150,200'
-#define ASQML_TXT      C'205,214,228'
-#define ASQML_DIM      C'120,132,150'
-#define ASQML_CYAN     C'0,200,255'
-#define ASQML_GREEN    C'0,205,125'
-#define ASQML_RED      C'240,85,95'
-#define ASQML_AMBER    C'255,185,40'
+#define ASQAI_W        372
+#define ASQAI_ROW      18
+#define ASQAI_BG       C'14,18,27'
+#define ASQAI_BORDER   C'0,150,200'
+#define ASQAI_TXT      C'205,214,228'
+#define ASQAI_DIM      C'120,132,150'
+#define ASQAI_CYAN     C'0,200,255'
+#define ASQAI_GREEN    C'0,205,125'
+#define ASQAI_RED      C'240,85,95'
+#define ASQAI_AMBER    C'255,185,40'
+
+//--- build 20261205: animation helpers of the panel (colours as signed channels)
+color ASQAI_Mix(const color a, const color b, const double t)
+  {
+   const double k = MathMax(0.0, MathMin(1.0, t));
+   const int ar = (int)(a & 0xFF), ag = (int)((a >> 8) & 0xFF), ab = (int)((a >> 16) & 0xFF);
+   const int br = (int)(b & 0xFF), bg = (int)((b >> 8) & 0xFF), bb = (int)((b >> 16) & 0xFF);
+   return (color)((int)MathRound(ar + (br - ar) * k) | ((int)MathRound(ag + (bg - ag) * k) << 8) | ((int)MathRound(ab + (bb - ab) * k) << 16));
+  }
 
 class CASQLearnPanel
   {
 private:
    string            m_pfx;
-   CASQLearnML      *m_e[];
+   CASQLearnAI      *m_e[];
    int               m_n;
    bool              m_show;
    bool              m_min;
    bool              m_chart;
-   ENUM_ASQML_CORNER m_corner;
+   ENUM_ASQAI_CORNER m_corner;
    int               m_dx, m_dy;
    int               m_x, m_y, m_h;
    uint              m_lastDraw;
@@ -839,6 +1096,13 @@ private:
    long              m_scoreHour;
    int               m_pulse;
    color             m_acc, m_hdr, m_brd, m_bg;
+   int               m_tagX, m_tagY;
+   bool              m_setBtn, m_setReq;   // build 20261205: optional SETTINGS button of the EA
+   bool              m_anim;               // build 20261205: animated gauges, 4 frames a second
+   uint              m_animBoot;
+   double            AnimT(void) const { return (GetTickCount() - m_animBoot) / 1000.0; }
+   double            AnimEase(const double t0, const double dur) const { double x = MathMax(0.0, MathMin(1.0, (AnimT() - t0) / dur)); return 1.0 - MathPow(1.0 - x, 3); }
+   double            AnimPhase(const double period, const double off) const { return MathMod(AnimT() / period + off + 1000.0, 1.0); }
 
    void              Rect(const string name, const int x, const int y, const int w, const int h, const color bg, const color bd);
    void              Text(const string name, const int x, const int y, const string txt, const color c,
@@ -850,24 +1114,36 @@ private:
    void              ClearBody(void);
 
 public:
-                     CASQLearnPanel(void) : m_n(0), m_show(true), m_min(false), m_chart(true), m_corner(ASQML_BOTTOM_RIGHT),
+                     CASQLearnPanel(void) : m_n(0), m_show(true), m_min(false), m_chart(true), m_corner(ASQAI_BOTTOM_RIGHT),
                                             m_dx(10), m_dy(30), m_x(0), m_y(0), m_h(0), m_lastDraw(0), m_lastBar(0),
-                                            m_scoreHour(0), m_pulse(0), m_acc(ASQML_CYAN), m_hdr(C'0,58,82'),
-                                            m_brd(ASQML_BORDER), m_bg(ASQML_BG) {}
+                                            m_scoreHour(0), m_pulse(0), m_acc(ASQAI_CYAN), m_hdr(C'0,58,82'),
+                                            m_brd(ASQAI_BORDER), m_bg(ASQAI_BG), m_tagX(12), m_tagY(26), m_setBtn(false), m_setReq(false), m_anim(false), m_animBoot(0) {}
    //--- colours of the EA: accent, header band, frame, background
    void              SetTheme(const color acc, const color hdr, const color brd, const color bg)
                        { m_acc = acc; m_hdr = hdr; m_brd = brd; m_bg = bg; }
-   void              Init(const string pfx, const bool show, const ENUM_ASQML_CORNER corner, const int dx, const int dy);
-   void              Add(CASQLearnML *e);
+   //--- position of the "model trained up to" tag (pixels from the bottom left corner)
+   void              SetTagPos(const int x, const int y) { m_tagX = x; m_tagY = y; }
+   //--- build 20261205: a SETTINGS button that the EA reads (its own settings panel)
+   void              ShowSettingsButton(const bool on) { m_setBtn = on; }
+   bool              SettingsRequested(void) { const bool r = m_setReq; m_setReq = false; return r; }
+   void              SetAnimated(const bool on) { m_anim = on; m_animBoot = GetTickCount(); }
+   //--- ASQ UI v2: where the panel sits (pixels; m_h is 0 before the first layout)
+   int               PanelHeight(void) const { return m_h; }
+   int               PanelTop(void) const { return m_y; }
+   bool              PanelShown(void) const { return m_show && m_n > 0; }
+   void              Init(const string pfx, const bool show, const ENUM_ASQAI_CORNER corner, const int dx, const int dy);
+   void              Add(CASQLearnAI *e);
    //--- from OnTick and OnTimer: draws (throttled) and reads the buttons (live and visual tester alike)
    void              Update(const bool force = false);
+   //--- build 20261208e: the panel made again on top of lines and labels made after it (the chart marks stay)
+   void              Raise(void);
    void              Deinit(void);
   };
 
-void CASQLearnPanel::Init(const string pfx, const bool show, const ENUM_ASQML_CORNER corner, const int dx, const int dy)
+void CASQLearnPanel::Init(const string pfx, const bool show, const ENUM_ASQAI_CORNER corner, const int dx, const int dy)
   {
    m_pfx = pfx;
-   m_show = show && ASQML_Drawing();
+   m_show = show && ASQAI_Drawing();
    m_corner = corner;
    m_dx = dx;
    m_dy = dy;
@@ -875,7 +1151,7 @@ void CASQLearnPanel::Init(const string pfx, const bool show, const ENUM_ASQML_CO
    ArrayResize(m_e, 0);
   }
 
-void CASQLearnPanel::Add(CASQLearnML *e)
+void CASQLearnPanel::Add(CASQLearnAI *e)
   {
    if(e == NULL || !e.Ready())
       return;
@@ -945,7 +1221,7 @@ void CASQLearnPanel::Button(const string name, const int x, const int y, const i
    ObjectSetString(0, o, OBJPROP_TEXT, txt);
    ObjectSetInteger(0, o, OBJPROP_BGCOLOR, on ? m_brd : C'45,48,56');
    ObjectSetInteger(0, o, OBJPROP_BORDER_COLOR, on ? m_acc : C'80,84,96');
-   ObjectSetInteger(0, o, OBJPROP_COLOR, on ? clrWhite : ASQML_TXT);
+   ObjectSetInteger(0, o, OBJPROP_COLOR, on ? clrWhite : ASQAI_TXT);
   }
 
 //--- a click leaves a button pressed: read it, then release it
@@ -962,10 +1238,10 @@ void CASQLearnPanel::Layout(void)
   {
    const int cw = (int)ChartGetInteger(0, CHART_WIDTH_IN_PIXELS);
    const int ch = (int)ChartGetInteger(0, CHART_HEIGHT_IN_PIXELS);
-   m_h = m_min ? 26 : 62 + m_n * ASQML_ROW + 40;
-   const bool right = (m_corner == ASQML_BOTTOM_RIGHT || m_corner == ASQML_TOP_RIGHT);
-   const bool bottom = (m_corner == ASQML_BOTTOM_RIGHT || m_corner == ASQML_BOTTOM_LEFT);
-   m_x = right ? MathMax(0, cw - ASQML_W - m_dx) : m_dx;
+   m_h = m_min ? 26 : 62 + m_n * ASQAI_ROW + 40;
+   const bool right = (m_corner == ASQAI_BOTTOM_RIGHT || m_corner == ASQAI_TOP_RIGHT);
+   const bool bottom = (m_corner == ASQAI_BOTTOM_RIGHT || m_corner == ASQAI_BOTTOM_LEFT);
+   m_x = right ? MathMax(0, cw - ASQAI_W - m_dx) : m_dx;
    m_y = bottom ? MathMax(0, ch - m_h - m_dy) : m_dy;
   }
 
@@ -991,7 +1267,7 @@ void CASQLearnPanel::Update(const bool force)
             anyOn = true;
       for(int i = 0; i < m_n; i++)
          m_e[i].SetEnabled(!anyOn);
-      Print("ASQ Learn: ML engine ", anyOn ? "OFF from the panel (open ML positions still exit after their hold)" : "ON from the panel");
+      Print("ASQ Learn: AI engine ", anyOn ? "OFF from the panel (open AI positions still exit after their hold)" : "ON from the panel");
       redraw = true;
      }
    if(Pressed("bView"))
@@ -1008,6 +1284,17 @@ void CASQLearnPanel::Update(const bool force)
       redraw = true;
      }
    const bool rescore = Pressed("bScore");
+   if(m_setBtn && Pressed("bSet"))
+      m_setReq = true;
+   //--- build 20261205: until the first decision, the reading of the last closed bar
+   for(int i = 0; i < m_n; i++)
+      if(m_e[i].LastAtr() <= 0.0)
+        {
+         const string st0 = m_e[i].Status();
+         m_e[i].Preview();
+         if(m_e[i].Status() != st0)
+            redraw = true;
+        }
    const datetime bar = iTime(_Symbol, PERIOD_M5, 0);
    if(bar != m_lastBar)
      {
@@ -1016,7 +1303,7 @@ void CASQLearnPanel::Update(const bool force)
       redraw = true;
      }
    const uint now = GetTickCount();
-   if(!redraw && !rescore && now - m_lastDraw < 1000)
+   if(!redraw && !rescore && now - m_lastDraw < (uint)(m_anim ? 240 : 1000))
       return;
    m_lastDraw = now;
    //--- the out-of-sample check: at start, once an hour, and on SCORE
@@ -1035,13 +1322,21 @@ void CASQLearnPanel::Update(const bool force)
          anyOn = true;
    if(m_pulse > 0)
       m_pulse--;
-   Rect("bg", x, y, ASQML_W, m_h, m_bg, m_brd);
-   Rect("hd", x + 1, y + 1, ASQML_W - 2, 24, m_hdr, m_hdr);
+   Rect("bg", x, y, ASQAI_W, m_h, m_bg, m_brd);
+   Rect("hd", x + 1, y + 1, ASQAI_W - 2, 24, m_hdr, m_hdr);
    Text("dot", x + 7, y + 5, "l", m_pulse > 0 ? m_acc : m_brd, 10, "Wingdings");
-   Text("ttl", x + 22, y + 5, "ASQ LEARN  |  MACHINE LEARNING " + ASQML_VERSION, clrWhite, 9, "Segoe UI Semibold");
-   Button("bOn", x + ASQML_W - 132, y + 4, 48, anyOn ? "ML ON" : "ML OFF", anyOn);
-   Button("bView", x + ASQML_W - 80, y + 4, 44, "VIEW", m_chart);
-   Button("bMin", x + ASQML_W - 32, y + 4, 26, m_min ? "+" : "-", false);
+   Text("ttl", x + 22, y + 5, "ASQ LEARN  |  AI ENGINE " + ASQAI_VERSION, clrWhite, 9, "Segoe UI Semibold");
+   Button("bOn", x + ASQAI_W - 132, y + 4, 48, anyOn ? "AI ON" : "AI OFF", anyOn);
+   Button("bView", x + ASQAI_W - 80, y + 4, 44, "VIEW", m_chart);
+   Button("bMin", x + ASQAI_W - 32, y + 4, 26, m_min ? "+" : "-", false);
+   //--- build 20261205: the M5 bar of the chart running to the next AI decision
+     {
+      const datetime b0 = iTime(_Symbol, PERIOD_M5, 0);
+      const bool lv = ASQAI_MarketLive(_Symbol);
+      const double pr = (b0 > 0 && lv) ? MathMin(1.0, MathMax(0.0, (double)(TimeTradeServer() - b0) / 300.0)) : 0.0;
+      Rect("pb0", x + 1, y + 25, ASQAI_W - 2, 2, C'32,38,50', C'32,38,50');
+      Rect("pb1", x + 1, y + 25, MathMax(1, (int)((ASQAI_W - 2) * pr)), 2, lv ? m_acc : C'32,38,50', lv ? m_acc : C'32,38,50');
+     }
    if(m_min)
      {
       ChartRedraw(0);
@@ -1052,30 +1347,31 @@ void CASQLearnPanel::Update(const bool force)
    for(int i = 0; i < m_n; i++)
       k = MathMax(k, m_e[i].ModelIndex());
    if(k < 0)
-      k = ASQML_ModelFor(TimeCurrent());
+      k = ASQAI_ModelFor(TimeCurrent());
    const bool brk = m_e[0].BrakeOn();
-   const bool braking = brk && ASQML_BrakeFactor() < 1.0;
-   Text("m1", x + 8, y + 30, "Model D  |  400 trees  |  43 features  |  walk-forward  |  " +
-        (m_e[0].AllMarkets() ? "8 markets" : "5 core markets") + "  |  brake " + (brk ? (braking ? "ACTIVE: risk 50%" : "ready") : "off"),
-        braking ? ASQML_AMBER : ASQML_DIM, 7);
+   const bool braking = brk && ASQAI_BrakeFactor() < 1.0;
+   //--- build 20261205: chart labels hold 63 characters at most
+   Text("m1", x + 8, y + 30, "Model D  |  walk-forward  |  " +
+        (m_e[0].AllMarkets() ? "8 markets" : "5 core markets") + "  |  brake " + (brk ? (braking ? "ON: risk 50%" : "ready") : "off"),
+        braking ? ASQAI_AMBER : ASQAI_DIM, 7);
    if(k >= 0)
-      Text("m2", x + 8, y + 44, "Model in use trained up to " + ASQML_Date(g_asqMlCut[k] - 86400) +
-           "  >>  every bar after it is unseen data", m_acc, 7);
+      Text("m2", x + 8, y + 44, "Model trained up to " + ASQAI_Date(g_asqAiCut[k] - 86400) +
+           "  >>  every later bar is unseen", m_acc, 7);
    else
-      Text("m2", x + 8, y + 44, "No model trained before this date: the ML engine waits for " + ASQML_Date(g_asqMlCut[0]),
-           ASQML_AMBER, 7);
+      Text("m2", x + 8, y + 44, "No model before this date: AI waits for " + ASQAI_Date(g_asqAiCut[0]),
+           ASQAI_AMBER, 7);
    //--- one row per engine: symbol, signal, expected move, edge gauge, state
    int sumN = 0, sumH = 0;
    double sumR = 0.0;
    for(int i = 0; i < m_n; i++)
      {
-      CASQLearnML *e = m_e[i];
-      const int ry = y + 62 + i * ASQML_ROW;
+      CASQLearnAI *e = m_e[i];
+      const int ry = y + 62 + i * ASQAI_ROW;
       const string id = "r" + IntegerToString(i);
       const double mv = e.LastMove(), th = e.LastCost();
       const int dir = e.Direction();
-      const color mc = (mv > 0) ? ASQML_GREEN : (mv < 0 ? ASQML_RED : ASQML_DIM);
-      Text(id + "s", x + 8, ry, e.Symbol(), e.Enabled() ? ASQML_TXT : ASQML_DIM, 8, "Segoe UI Semibold");
+      const color mc = (mv > 0) ? ASQAI_GREEN : (mv < 0 ? ASQAI_RED : ASQAI_DIM);
+      Text(id + "s", x + 8, ry, e.Symbol(), e.Enabled() ? ASQAI_TXT : ASQAI_DIM, 8, "Segoe UI Semibold");
       if(mv != 0.0)
          Text(id + "a", x + 74, ry, mv > 0 ? "p" : "q", mc, 8, "Wingdings 3");
       else
@@ -1086,47 +1382,69 @@ void CASQLearnPanel::Update(const bool force)
       Rect(id + "g0", gx, ry + 4, gw, 8, C'32,38,50', C'32,38,50');
       const double ratio = (th > 0.0) ? MathMin(2.0, MathAbs(mv) / th) : 0.0;
       const color gc = (ratio >= 1.0) ? mc : C'70,82,100';
-      Rect(id + "g1", gx, ry + 4, (int)(gw * ratio / 2.0), 8, gc, gc);
-      Rect(id + "g2", gx + gw / 2, ry + 2, 1, 12, clrWhite, clrWhite);
+      const int fw = (int)(gw * ratio / 2.0 * (m_anim ? AnimEase(0.5 + i * 0.15, 1.0) : 1.0));
+      Rect(id + "g1", gx, ry + 4, MathMax(1, fw), 8, (fw > 0) ? gc : C'32,38,50', (fw > 0) ? gc : C'32,38,50');
+      color cur = clrWhite;
+      if(m_anim)
+        {
+         //--- build 20261205: a shine on the fill; on an empty gauge, a light glides; the cursor pulses
+         const double ph = AnimPhase(2.6, i * 0.2);
+         int sw, sx;
+         color lc;
+         if(fw > 4) { sw = MathMin(fw, 12); sx = gx + (int)((fw - sw) * ph); lc = ASQAI_Mix(gc, clrWhite, 0.45); }
+         else       { sw = 14; sx = gx + (int)((gw - sw) * (0.5 + 0.5 * MathSin(2.0 * M_PI * ph))); lc = ASQAI_Mix(C'32,38,50', m_acc, 0.45); }
+         Rect(id + "g3", sx, ry + 4, sw, 8, lc, lc);
+         cur = ASQAI_Mix(clrWhite, m_acc, 0.5 + 0.5 * MathSin(2.0 * M_PI * AnimPhase(1.4, 0.0)));
+        }
+      Rect(id + "g2", gx + gw / 2, ry + 2, 1, 12, cur, cur);
       string st = (dir != 0) ? ((dir > 0 ? "LONG  " : "SHORT  ") + IntegerToString(MathMax(0, e.HeldBars())) + "/12 bars")
                              : e.Status();
       if(StringLen(st) > 26)
          st = StringSubstr(st, 0, 25) + ".";
-      Text(id + "t", x + 238, ry, st, dir != 0 ? (dir > 0 ? ASQML_GREEN : ASQML_RED) : ASQML_DIM, 7);
+      Text(id + "t", x + 238, ry, st, dir != 0 ? (dir > 0 ? ASQAI_GREEN : ASQAI_RED) : ASQAI_DIM, 7);
       sumN += e.ScoreN();
       sumH += e.ScoreHits();
       sumR += e.ScoreSum();
      }
-   const int fy = y + 62 + m_n * ASQML_ROW + 4;
-   Rect("f0", x + 8, fy - 2, ASQML_W - 16, 1, C'40,48,64', C'40,48,64');
+   const int fy = y + 62 + m_n * ASQAI_ROW + 4;
+   Rect("f0", x + 8, fy - 2, ASQAI_W - 16, 1, C'40,48,64', C'40,48,64');
    if(sumN > 0)
-      Text("f1", x + 8, fy + 2, StringFormat("Out-of-sample check, last %d bars: %d signals, direction right %.0f%%, %+.2f ATR each",
-                                             ASQML_SCORE_N, sumN, 100.0 * sumH / sumN, sumR / sumN),
-           sumR > 0 ? ASQML_GREEN : ASQML_AMBER, 7);
+      Text("f1", x + 8, fy + 2, StringFormat("Out-of-sample, %d bars: %d signals, %.0f%% right, %+.2f ATR each",
+                                             ASQAI_SCORE_N, sumN, 100.0 * sumH / sumN, sumR / sumN),
+           sumR > 0 ? ASQAI_GREEN : ASQAI_AMBER, 7);
    else
-      Text("f1", x + 8, fy + 2, "Out-of-sample check: no signal in the last " + IntegerToString(ASQML_SCORE_N) + " bars", ASQML_DIM, 7);
-   Text("f2", x + 8, fy + 18, StringFormat("1 h hold, extended if confirmed  |  stop 5 ATR  |  risk x%.2f", m_e[0].RiskFactor()), ASQML_DIM, 7);
-   Button("bScore", x + ASQML_W - 58, fy + 16, 50, "SCORE", false);
+      Text("f1", x + 8, fy + 2, "Out-of-sample: no signal in the last " + IntegerToString(ASQAI_SCORE_N) + " bars", ASQAI_DIM, 7);
+   int cf = 0, vt = 0;
+   for(int i = 0; i < m_n; i++) { cf += m_e[i].ConfirmedToday(); vt += m_e[i].VetoedToday(); }
+   const int role = m_e[0].Role();
+   if(role == ASQAI_ROLE_ENGINE)
+      Text("f2", x + 8, fy + 18, StringFormat("role ENGINE  |  %s hold  |  stop %.0f ATR  |  risk x%.2f", ASQAI_HOLD_TAG, ASQAI_STOP_ATR, m_e[0].RiskFactor()), ASQAI_DIM, 7);
+   else
+      Text("f2", x + 8, fy + 18, StringFormat("role %s  |  today %d confirmed, %d vetoed", ASQAI_RoleName(role), cf, vt),
+           (role == ASQAI_ROLE_COPILOT) ? m_acc : ASQAI_DIM, 7);
+   if(m_setBtn)
+      Button("bSet", x + ASQAI_W - 124, fy + 16, 62, "SETTINGS", true);
+   Button("bScore", x + ASQAI_W - 58, fy + 16, 50, "SCORE", false);
    if(m_chart)
       DrawChart();
    ChartRedraw(0);
   }
 
-//--- on the chart: the expected path of the next hour against the no-trade zone, and the end of the
+//--- on the chart: the expected path of the next 4 hours against the no-trade zone, and the end of the
 //--- training of the model in use (a dotted vertical line)
 void CASQLearnPanel::DrawChart(void)
   {
-   CASQLearnML *e = NULL;
+   CASQLearnAI *e = NULL;
    for(int i = 0; i < m_n; i++)
       if(m_e[i].Symbol() == _Symbol)
          e = m_e[i];
    if(e == NULL || e.LastAtr() <= 0.0)
       return;
-   const datetime t0 = e.LastTime() + 300, t1 = t0 + ASQML_H * 300;
+   const datetime t0 = e.LastTime() + 300, t1 = t0 + ASQAI_H * 300;
    const double c0 = e.LastClose(), a = e.LastAtr();
    const double zone = e.LastCost() * a, mv = e.LastMove() * a;
-   const color mc = (mv > 0) ? ASQML_GREEN : ASQML_RED;
-   const color lc = (MathAbs(mv) > zone) ? mc : ASQML_DIM;
+   const color mc = (mv > 0) ? ASQAI_GREEN : ASQAI_RED;
+   const color lc = (MathAbs(mv) > zone) ? mc : ASQAI_DIM;
    string o = m_pfx + "cz";
    if(ObjectFind(0, o) < 0)
      {
@@ -1136,7 +1454,7 @@ void CASQLearnPanel::DrawChart(void)
       ObjectSetInteger(0, o, OBJPROP_SELECTABLE, false);
       ObjectSetInteger(0, o, OBJPROP_HIDDEN, true);
       ObjectSetInteger(0, o, OBJPROP_COLOR, C'38,44,58');
-      ObjectSetString(0, o, OBJPROP_TOOLTIP, "ML no-trade zone: the expected move must leave it to trade");
+      ObjectSetString(0, o, OBJPROP_TOOLTIP, "AI no-trade zone: the expected move must leave it to trade");
      }
    ObjectMove(0, o, 0, t0, c0 + zone);
    ObjectMove(0, o, 1, t1, c0 - zone);
@@ -1152,7 +1470,7 @@ void CASQLearnPanel::DrawChart(void)
    ObjectMove(0, o, 0, t0, c0);
    ObjectMove(0, o, 1, t1, c0 + mv);
    ObjectSetInteger(0, o, OBJPROP_COLOR, lc);
-   ObjectSetString(0, o, OBJPROP_TOOLTIP, StringFormat("ML expected move over the next hour: %+.2f ATR", e.LastMove()));
+   ObjectSetString(0, o, OBJPROP_TOOLTIP, StringFormat("AI expected move over the next " ASQAI_HOLD_TXT ": %+.2f ATR", e.LastMove()));
    o = m_pfx + "ct";
    if(ObjectFind(0, o) < 0)
      {
@@ -1163,7 +1481,7 @@ void CASQLearnPanel::DrawChart(void)
       ObjectSetInteger(0, o, OBJPROP_FONTSIZE, 8);
      }
    ObjectMove(0, o, 0, t1, c0 + mv);
-   ObjectSetString(0, o, OBJPROP_TEXT, StringFormat(" ML %+.2f ATR / 1h", e.LastMove()));
+   ObjectSetString(0, o, OBJPROP_TEXT, StringFormat(" AI %+.2f ATR / " ASQAI_HOLD_TAG, e.LastMove()));
    ObjectSetInteger(0, o, OBJPROP_COLOR, lc);
    const int k = e.ModelIndex();
    if(k >= 0)
@@ -1171,17 +1489,51 @@ void CASQLearnPanel::DrawChart(void)
       o = m_pfx + "cv";
       if(ObjectFind(0, o) < 0)
         {
-         ObjectCreate(0, o, OBJ_VLINE, 0, g_asqMlCut[k], 0);
+         ObjectCreate(0, o, OBJ_VLINE, 0, g_asqAiCut[k], 0);
          ObjectSetInteger(0, o, OBJPROP_STYLE, STYLE_DOT);
          ObjectSetInteger(0, o, OBJPROP_COLOR, m_acc);
          ObjectSetInteger(0, o, OBJPROP_SELECTABLE, false);
          ObjectSetInteger(0, o, OBJPROP_HIDDEN, true);
          ObjectSetInteger(0, o, OBJPROP_BACK, true);
         }
-      ObjectMove(0, o, 0, g_asqMlCut[k], 0);
-      ObjectSetString(0, o, OBJPROP_TEXT, "ML model trained up to here - unseen data on the right");
-      ObjectSetString(0, o, OBJPROP_TOOLTIP, "End of the training of the ML model in use: every bar on the right is unseen data");
+      ObjectMove(0, o, 0, g_asqAiCut[k], 0);
+      ObjectSetString(0, o, OBJPROP_TEXT, "AI model trained up to here - unseen data on the right");
+      ObjectSetString(0, o, OBJPROP_TOOLTIP, "End of the training of the AI model in use: every bar on the right is unseen data");
+      //--- a tag at the bottom left of the chart (ASQ UI v2)
+      o = m_pfx + "cl";
+      if(ObjectFind(0, o) < 0)
+        {
+         ObjectCreate(0, o, OBJ_LABEL, 0, 0, 0);
+         ObjectSetInteger(0, o, OBJPROP_CORNER, CORNER_LEFT_LOWER);
+         ObjectSetInteger(0, o, OBJPROP_ANCHOR, ANCHOR_LEFT_LOWER);
+         ObjectSetInteger(0, o, OBJPROP_SELECTABLE, false);
+         ObjectSetInteger(0, o, OBJPROP_HIDDEN, true);
+         ObjectSetInteger(0, o, OBJPROP_ZORDER, 5);
+         ObjectSetString(0, o, OBJPROP_FONT, "Segoe UI Semibold");
+         ObjectSetInteger(0, o, OBJPROP_FONTSIZE, 7);
+        }
+      ObjectSetInteger(0, o, OBJPROP_XDISTANCE, m_tagX);
+      ObjectSetInteger(0, o, OBJPROP_YDISTANCE, m_tagY);
+      ObjectSetInteger(0, o, OBJPROP_COLOR, m_acc);
+      ObjectSetString(0, o, OBJPROP_TEXT, "AI model trained up to " + ASQAI_Date(g_asqAiCut[k] - 86400) + "  -  later bars unseen");   // 63 characters at most
      }
+  }
+
+void CASQLearnPanel::Raise(void)
+  {
+   if(!m_show || m_n == 0)
+      return;
+   //--- the panel objects by name (rows r*, footers f*, model lines m*, background and buttons b*, progress p*);
+   //--- the chart marks (c*) stay where they are
+   ObjectsDeleteAll(0, m_pfx + "r");
+   ObjectsDeleteAll(0, m_pfx + "f");
+   ObjectsDeleteAll(0, m_pfx + "m");
+   ObjectsDeleteAll(0, m_pfx + "b");
+   ObjectsDeleteAll(0, m_pfx + "p");
+   ObjectDelete(0, m_pfx + "hd");
+   ObjectDelete(0, m_pfx + "dot");
+   ObjectDelete(0, m_pfx + "ttl");
+   Update(true);
   }
 
 void CASQLearnPanel::Deinit(void)
